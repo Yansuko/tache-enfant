@@ -5,6 +5,9 @@ import { reminderPayload, pendingTasks, dueReminders, cleanReminders } from './r
 import { franceOffsetMs, dateToISO, parisClock } from './paris-time.mjs';
 import '../public/shop.js';   // globalThis.Shop (même prix effectif que le navigateur)
 import '../public/grades.js'; // globalThis.Grades (même lecture des notes que le navigateur)
+import '../public/i18n.js';  // globalThis.I18n (mêmes traductions que le navigateur)
+import '../public/locales/fr.js';
+import '../public/locales/en.js';
 
 let emailSender = null;
 export function setEmailSender(fn) { emailSender = fn; }
