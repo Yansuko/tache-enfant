@@ -200,56 +200,64 @@ async function getUserEmail(request, store) {
 /* ── modèles ── */
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-const err = (status, error) => ({ status, body: { error } });
+// Erreur par clé (api.*): le texte est traduit à l'envoi par handleApi, dans la langue de la requête ({error, code}).
+const err = (status, code, params = {}) => ({ status, body: { code }, tr: params });
+const tr = (m, lang) => (Array.isArray(m) ? I18n.t(m[0], m[1], lang) : m);   // [clé, paramètres] → texte
+// Langue d'un code reçu (X-Lang, profil): langue du registre la plus proche, repli fr.
+const langOf = code => I18n.detect(typeof code === 'string' && code ? [code] : []);
 
-export function newFamily(name, owner) {
+export function newFamily(name, owner, lang = 'fr') {
+  const t = k => I18n.t(k, null, lang);
   return {
     id: 'fam-' + crypto.randomBytes(5).toString('hex'), name, owner, members: [owner],
     day: '', dailyBonus: { xp: 30, gold: 15 },
     questList: [], proposals: [], children: [], sanctionsList: [], actionLog: [],
     rewards: [
-      { icon: '📱', name: 'Temps écran +30min', cost: 50, lvl: 1 },
-      { icon: '🎮', name: 'Session de jeu +1h', cost: 75, lvl: 2 },
-      { icon: '🍕', name: 'Pizza au dîner', cost: 100, lvl: 2 },
-      { icon: '🚴', name: 'Sortie à vélo', cost: 120, lvl: 3 },
-      { icon: '🎬', name: 'Soirée cinéma en famille', cost: 150, lvl: 3 },
-      { icon: '🎪', name: 'Sortie au parc d\'attraction', cost: 200, lvl: 4 },
+      { icon: '📱', name: t('seed.reward.screenTime'), cost: 50, lvl: 1 },
+      { icon: '🎮', name: t('seed.reward.gaming'), cost: 75, lvl: 2 },
+      { icon: '🍕', name: t('seed.reward.pizza'), cost: 100, lvl: 2 },
+      { icon: '🚴', name: t('seed.reward.bike'), cost: 120, lvl: 3 },
+      { icon: '🎬', name: t('seed.reward.movieNight'), cost: 150, lvl: 3 },
+      { icon: '🎪', name: t('seed.reward.themePark'), cost: 200, lvl: 4 },
     ],
     requests: [], gradeRequests: [], taskRequests: [],
   };
 }
 
-function seedFamily() {
+function seedFamily(lang = 'fr') {
+  const t = k => I18n.t(k, null, lang);
+  const ROOM = t('seed.quest.tidyRoom'), HOMEWORK = t('seed.quest.homework'), TABLE = t('seed.quest.setTable'), DOG = t('seed.quest.walkDog'), BED = t('seed.quest.makeBed');
+  const MATH = t('seed.subject.math'), FRENCH = t('seed.subject.french'), CONDUCT = t('seed.sanction.conduct');
   // Use function to generate fresh timestamps so demo tasks always appear in current week
   function demoTasks() {
     const now = Date.now();
     return [
-      { icon: '🧹', name: 'Ranger sa chambre', xp: 20, gold: 10, done: true, daily: true, completedAt: now },
-      { icon: '📚', name: 'Faire ses devoirs', xp: 30, gold: 15, done: true, daily: true, completedAt: now },
-      { icon: '🍽️', name: 'Mettre la table', xp: 10, gold: 5, done: true, completedAt: now - 86400000 },
-      { icon: '🐶', name: 'Sortir le chien', xp: 16, gold: 8, done: true, completedAt: now - 86400000 },
-      { icon: '🧹', name: 'Ranger sa chambre', xp: 20, gold: 10, done: true, daily: true, completedAt: now - 172800000 },
-      { icon: '📚', name: 'Faire ses devoirs', xp: 30, gold: 15, done: true, daily: true, completedAt: now - 172800000 },
-      { icon: '🐶', name: 'Sortir le chien', xp: 16, gold: 8, done: true, completedAt: now - 172800000 },
-      { icon: '🧹', name: 'Ranger sa chambre', xp: 20, gold: 10, done: true, daily: true, completedAt: now - 259200000 },
-      { icon: '🍽️', name: 'Mettre la table', xp: 10, gold: 5, done: true, completedAt: now - 259200000 },
-      { icon: '🧹', name: 'Ranger sa chambre', xp: 20, gold: 10, done: true, daily: true, completedAt: now - 345600000 },
-      { icon: '📚', name: 'Faire ses devoirs', xp: 30, gold: 15, done: true, daily: true, completedAt: now - 345600000 },
-      { icon: '🐶', name: 'Sortir le chien', xp: 16, gold: 8, done: true, completedAt: now - 345600000 },
-      { icon: '🍽️', name: 'Mettre la table', xp: 10, gold: 5, done: true, completedAt: now - 432000000 },
-      { icon: '🧹', name: 'Ranger sa chambre', xp: 20, gold: 10, done: true, daily: true, completedAt: now - 518400000 },
-      { icon: '📚', name: 'Faire ses devoirs', xp: 30, gold: 15, done: true, daily: true, completedAt: now - 518400000 },
-      { icon: '🐶', name: 'Sortir le chien', xp: 16, gold: 8, done: true, completedAt: now - 604800000 },
+      { icon: '🧹', name: ROOM, xp: 20, gold: 10, done: true, daily: true, completedAt: now },
+      { icon: '📚', name: HOMEWORK, xp: 30, gold: 15, done: true, daily: true, completedAt: now },
+      { icon: '🍽️', name: TABLE, xp: 10, gold: 5, done: true, completedAt: now - 86400000 },
+      { icon: '🐶', name: DOG, xp: 16, gold: 8, done: true, completedAt: now - 86400000 },
+      { icon: '🧹', name: ROOM, xp: 20, gold: 10, done: true, daily: true, completedAt: now - 172800000 },
+      { icon: '📚', name: HOMEWORK, xp: 30, gold: 15, done: true, daily: true, completedAt: now - 172800000 },
+      { icon: '🐶', name: DOG, xp: 16, gold: 8, done: true, completedAt: now - 172800000 },
+      { icon: '🧹', name: ROOM, xp: 20, gold: 10, done: true, daily: true, completedAt: now - 259200000 },
+      { icon: '🍽️', name: TABLE, xp: 10, gold: 5, done: true, completedAt: now - 259200000 },
+      { icon: '🧹', name: ROOM, xp: 20, gold: 10, done: true, daily: true, completedAt: now - 345600000 },
+      { icon: '📚', name: HOMEWORK, xp: 30, gold: 15, done: true, daily: true, completedAt: now - 345600000 },
+      { icon: '🐶', name: DOG, xp: 16, gold: 8, done: true, completedAt: now - 345600000 },
+      { icon: '🍽️', name: TABLE, xp: 10, gold: 5, done: true, completedAt: now - 432000000 },
+      { icon: '🧹', name: ROOM, xp: 20, gold: 10, done: true, daily: true, completedAt: now - 518400000 },
+      { icon: '📚', name: HOMEWORK, xp: 30, gold: 15, done: true, daily: true, completedAt: now - 518400000 },
+      { icon: '🐶', name: DOG, xp: 16, gold: 8, done: true, completedAt: now - 604800000 },
     ];
   }
 
   return {
-    id: 'fam-demo', name: 'Famille Démo', owner: 'parent@demo.fr', members: ['parent@demo.fr'],
+    id: 'fam-demo', name: t('seed.demo.family'), owner: 'parent@demo.fr', members: ['parent@demo.fr'],
     day: '', dailyBonus: { xp: 30, gold: 15 },
     questList: [
-      { icon: '🧹', name: 'Ranger sa chambre', xp: 20, gold: 10, daily: true },
-      { icon: '📚', name: 'Faire ses devoirs', xp: 30, gold: 15, daily: true },
-      { icon: '🛏️', name: 'Faire son lit', xp: 10, gold: 5, daily: true },
+      { icon: '🧹', name: ROOM, xp: 20, gold: 10, daily: true },
+      { icon: '📚', name: HOMEWORK, xp: 30, gold: 15, daily: true },
+      { icon: '🛏️', name: BED, xp: 10, gold: 5, daily: true },
     ],
     proposals: [],
     gradeRequests: [],
@@ -258,49 +266,49 @@ function seedFamily() {
       { id: 'child-emma-demo', name: 'Emma', xp: 450, gold: 280,
         tasks: demoTasks(),
         grades: [
-          { subject: 'Mathématiques', grade: '16/20', xp: 50, gold: 10 },
-          { subject: 'Français', grade: '13/20', xp: 30, gold: 5 },
-          { subject: 'Histoire-Géo', grade: '', xp: 0, gold: 0 },
-          { subject: 'Anglais', grade: '', xp: 0, gold: 0 },
+          { subject: MATH, grade: '16/20', xp: 50, gold: 10 },
+          { subject: FRENCH, grade: '13/20', xp: 30, gold: 5 },
+          { subject: t('seed.subject.historyGeo'), grade: '', xp: 0, gold: 0 },
+          { subject: t('seed.subject.english'), grade: '', xp: 0, gold: 0 },
         ],
-        sanctions: [{ motif: 'Croix de conduite', gold: 10 }],
+        sanctions: [{ motif: CONDUCT, gold: 10 }],
       },
       { id: 'child-lucas-demo', name: 'Lucas', xp: 90, gold: 64,
         tasks: [
-          { icon: '🛏️', name: 'Faire son lit', xp: 10, gold: 5, done: false, daily: true, completedAt: null },
-          { icon: '📚', name: 'Faire ses devoirs', xp: 30, gold: 15, done: false, daily: true, completedAt: null },
+          { icon: '🛏️', name: BED, xp: 10, gold: 5, done: false, daily: true, completedAt: null },
+          { icon: '📚', name: HOMEWORK, xp: 30, gold: 15, done: false, daily: true, completedAt: null },
         ],
         grades: [
-          { subject: 'Mathématiques', grade: '', xp: 0, gold: 0 },
-          { subject: 'Français', grade: '', xp: 0, gold: 0 },
+          { subject: MATH, grade: '', xp: 0, gold: 0 },
+          { subject: FRENCH, grade: '', xp: 0, gold: 0 },
         ],
         sanctions: [],
       },
     ],
     sanctionsList: [
-      { name: 'Croix de conduite', gold: 10 },
-      { name: 'Devoirs non faits', gold: 5 },
+      { name: CONDUCT, gold: 10 },
+      { name: t('seed.sanction.noHomework'), gold: 5 },
     ],
     rewards: [
-      { icon: '🎮', name: '30 min de jeu vidéo', cost: 50, lvl: 1 },
-      { icon: '🍿', name: 'Soirée film + popcorn', cost: 80, lvl: 2 },
-      { icon: '💶', name: "5€ d'argent de poche", cost: 150, lvl: 3 },
+      { icon: '🎮', name: t('seed.demo.reward.videoGames'), cost: 50, lvl: 1 },
+      { icon: '🍿', name: t('seed.demo.reward.moviePopcorn'), cost: 80, lvl: 2 },
+      { icon: '💶', name: t('seed.demo.reward.pocketMoney'), cost: 150, lvl: 3 },
     ],
     requests: [
-      { child: 'Emma', icon: '🎬', name: 'Sortie cinéma', cost: 40, status: 'approved' },
-      { child: 'Emma', icon: '🎮', name: "Temps d'écran", cost: 50, status: 'pending' },
+      { child: 'Emma', icon: '🎬', name: t('seed.demo.request.cinema'), cost: 40, status: 'approved' },
+      { child: 'Emma', icon: '🎮', name: t('seed.demo.request.screenTime'), cost: 50, status: 'pending' },
     ],
     actionLog: [],
   };
 }
 
 // crée le compte démo (parent@demo.fr / demo) + sa famille au tout premier appel
-async function ensureSeed(store) {
+async function ensureSeed(store, lang = 'fr') {
   if (await store.get('seeded')) {
     // Already seeded, don't overwrite user changes
     return;
   }
-  const fam = seedFamily();
+  const fam = seedFamily(lang);
   const { salt, hash } = hashPassword('demo');
   // Store: create demo family
   await store.set('family:' + fam.id, {
@@ -322,7 +330,7 @@ async function ensureSeed(store) {
     createdAt: Date.now(),
     updatedAt: Date.now()
   });
-  await store.set('account:parent@demo.fr', { email: 'parent@demo.fr', name: 'Parent démo', salt, hash, familyIds: [fam.id] });
+  await store.set('account:parent@demo.fr', { email: 'parent@demo.fr', name: I18n.t('seed.demo.parent', null, lang), salt, hash, familyIds: [fam.id] });
   await updateFamilyNameIndex(store, fam.name, fam.id);
   // Index children by ID for fast lookup
   for (const child of fam.children) {
@@ -361,7 +369,7 @@ function recordFailure(key) {
   failures.set(key, f);
 }
 const clearFailures = key => failures.delete(key);
-const tooMany = ms => err(429, `Trop de tentatives. Réessaie dans ${Math.max(1, Math.ceil(ms / 60000))} minute(s).`);
+const tooMany = ms => err(429, 'api.tooManyAttempts', { n: Math.max(1, Math.ceil(ms / 60000)) });
 
 // Identité d'un jeton enfant: « Prénom@<idFamille>.enfant.local » (deux familles peuvent avoir une « Emma »).
 const childEmail = (name, familyId) => `${name}@${familyId}.enfant.local`;
@@ -406,20 +414,20 @@ async function stateFor(store, email) {
       // Skip if store error
     }
   }
-  return { me: { email: acc.email, name: acc.name, appearance: acc.appearance }, families };
+  return { me: { email: acc.email, name: acc.name, appearance: acc.appearance, language: acc.language }, families };
 }
 
 /* ── actions ── */
 
-async function signup(store, secret, b) {
+async function signup(store, secret, b, lang) {
   const email = String(b.email || '').toLowerCase(), password = b.password, name = (b.name || '').trim(), familyName = (b.familyName || '').trim();
-  if (!email || !password || !name || !familyName) return err(400, 'Tous les champs sont requis.');
-  if (!EMAIL_RE.test(email)) return err(400, 'Email invalide.');
-  if (String(password).length < 4) return err(400, 'Mot de passe trop court (4 caractères min).');
-  if (await store.get('account:' + email)) return err(409, 'Un compte existe déjà avec cet email.');
+  if (!email || !password || !name || !familyName) return err(400, 'api.signup.fieldsRequired');
+  if (!EMAIL_RE.test(email)) return err(400, 'api.email.invalid');
+  if (String(password).length < 4) return err(400, 'api.signup.passwordTooShort');
+  if (await store.get('account:' + email)) return err(409, 'api.signup.exists');
 
   // Create family in store
-  const fam = newFamily(familyName, email);
+  const fam = newFamily(familyName, email, lang);
   const pending = (await store.get('invite:' + email)) || [];
   await store.set('family:' + fam.id, {
     id: fam.id,
@@ -465,7 +473,7 @@ async function login(store, secret, b) {
   const pwCheck = acc && checkPassword(b.password, acc.salt, acc.hash);
   if (!acc) console.log(`[LOGIN] Account not found for ${email}`);
   if (acc && !pwCheck) console.log(`[LOGIN] Password mismatch for ${email}`);
-  if (!acc || !pwCheck) { recordFailure(key); return err(401, 'Email ou mot de passe incorrect.'); }
+  if (!acc || !pwCheck) { recordFailure(key); return err(401, 'api.login.failed'); }
   clearFailures(key);
 
   // Log activity
@@ -474,7 +482,7 @@ async function login(store, secret, b) {
   // Return using store
   return { status: 200, body: { token: signToken(email, secret), ...(await stateFor(store, email)) } };
 }
-async function resetPassword(store, secret, b) {
+async function resetPassword(store, secret, b, lang) {
   // Nettoyer les codes expirés
   const now = Date.now();
   for (const [email, data] of Object.entries(resetCodes)) {
@@ -486,22 +494,23 @@ async function resetPassword(store, secret, b) {
     const email = String(b.email || '').toLowerCase();
     const inProduction = process.env.NODE_ENV === 'production';
     // En production le code ne part que par e-mail: sans service d'e-mail il n'existe aucun moyen sûr de le transmettre
-    if (inProduction && !emailSender) return err(503, "L'envoi d'e-mails n'est pas configuré sur ce serveur. Demande à l'administrateur de réinitialiser ton mot de passe.");
+    if (inProduction && !emailSender) return err(503, 'api.reset.noEmail');
     const reqKey = 'resetreq|' + email;
     if (lockedFor(reqKey)) return tooMany(lockedFor(reqKey));
     recordFailure(reqKey);                                   // au plus AUTH_MAX_ATTEMPTS demandes de code par période
     const acc = await store.get('account:' + email);
-    if (!acc) return err(404, 'Email non trouvé.');
+    if (!acc) return err(404, 'api.reset.emailNotFound');
     const code = crypto.randomInt(0, 1000000).toString().padStart(6, '0');
     resetCodes[email] = { code, expiresAt: Date.now() + 15 * 60 * 1000 };
     const isDevMode = !inProduction;
+    const mailLang = acc.language ? langOf(acc.language) : lang;   // langue du compte, sinon celle de la demande
     if (emailSender) await emailSender({
       to: email,
-      subject: 'Code de réinitialisation - DailyKids Quest',
-      body: `Ton code de réinitialisation: ${code}\nValide 15 minutes.`
+      subject: I18n.t('mail.reset.subject', null, mailLang),
+      body: I18n.t('mail.reset.body', { code }, mailLang)
     });
     // le code n'est renvoyé que hors production (développement, tests automatiques)
-    const body = { message: 'Code envoyé' };
+    const body = { message: I18n.t('api.reset.codeSent', null, lang) };
     if (isDevMode) body.devCode = code;
     return { status: 200, body };
   }
@@ -512,22 +521,22 @@ async function resetPassword(store, secret, b) {
     const data = resetCodes[email];
     const codeKey = 'reset|' + email;
     if (lockedFor(codeKey)) return tooMany(lockedFor(codeKey));
-    if (!data) return err(400, 'Pas de demande en cours.');
-    if (data.expiresAt < now) return err(400, 'Code expiré.');
-    if (data.code !== String(b.code)) { recordFailure(codeKey); return err(400, 'Code incorrect.'); }
+    if (!data) return err(400, 'api.reset.noRequest');
+    if (data.expiresAt < now) return err(400, 'api.reset.codeExpired');
+    if (data.code !== String(b.code)) { recordFailure(codeKey); return err(400, 'api.reset.badCode'); }
     clearFailures(codeKey);
     const acc = await store.get('account:' + email);
-    if (!acc) return err(404, 'Compte non trouvé.');
-    if (checkPassword(b.password, acc.salt, acc.hash)) return err(400, 'Nouveau password identique à l\'ancien.');
+    if (!acc) return err(404, 'api.account.notFound');
+    if (checkPassword(b.password, acc.salt, acc.hash)) return err(400, 'api.reset.samePassword');
     const newPw = hashPassword(b.password);
     acc.salt = newPw.salt;
     acc.hash = newPw.hash;
     await store.set('account:' + email, acc);
     delete resetCodes[email];
-    return { status: 200, body: { message: 'Password changé' } };
+    return { status: 200, body: { message: I18n.t('api.reset.passwordChanged', null, lang) } };
   }
 
-  return err(400, 'Étape invalide.');
+  return err(400, 'api.reset.badStep');
 }
 // Un achat de récompense = une request passée à 'approved'. On l'horodate côté serveur (approvedAt),
 // c'est ce que lit getRewardStats. Appariement par enfant+nom, une ancienne approuvée par nouvelle :
@@ -629,7 +638,7 @@ async function saveFamily(store, email, b) {
   const saveTime = new Date().toISOString();
   console.log(`[SAVEFAMILY-START-${saveId}] ${saveTime} saveFamily called, email: ${email}`);
   let inc = b.family;
-  if (!inc || !inc.id) return err(400, 'Famille invalide.');
+  if (!inc || !inc.id) return err(400, 'api.family.invalid');
 
   // Log incoming shop data BEFORE normalization
   console.log(`[SAVEFAMILY-RECV-GRADES-${saveId}] gradeRequests count:`, inc.gradeRequests?.length || 0);
@@ -656,13 +665,13 @@ async function saveFamily(store, email, b) {
 
   // Read from store (single source of truth)
   const cur = await store.get('family:' + inc.id);
-  if (!cur) return err(404, 'Famille introuvable.');
+  if (!cur) return err(404, 'api.family.notFound');
   // Normalize current family data
   normalizeFamilyData(cur);
   // Check if user is a parent member or a child of this family
   const isParent = cur.members?.includes(email);
   const isChild = isChildOf(email, cur);
-  if (!isParent && !isChild) return err(403, 'Accès refusé.');
+  if (!isParent && !isChild) return err(403, 'api.accessDenied');
   const basedAt = inc.updatedAt ? Number(inc.updatedAt) : Infinity;   // moment de la dernière synchro de cet appareil
   // Un appareil enfant n'écrit que: ses propres quêtes, ses demandes, ses propositions, le jour. Tout le reste
   // (xp, or, PIN, boutique, sanctions, modèles, autres enfants) vient du serveur: sa copie est souvent périmée
@@ -700,10 +709,10 @@ async function saveFamily(store, email, b) {
   delete merged.remindersDeleted;
   if (isParent && inc.reminders !== undefined) {
     const r = cleanReminders(inc.reminders, cur.reminders);
-    if (!r) return err(400, 'Rappels invalides.');
+    if (!r) return err(400, 'api.reminders.invalid');
     const gone = new Set(Array.isArray(inc.remindersDeleted) ? inc.remindersDeleted : []);
     const all = [...r, ...merged.reminders.filter(c => !r.some(x => x.id === c.id))].filter(x => !gone.has(x.id));
-    if (!cleanReminders(all)) return err(400, 'Rappels invalides.');   // plafond de 50 sur la liste fusionnée
+    if (!cleanReminders(all)) return err(400, 'api.reminders.invalid');   // plafond de 50 sur la liste fusionnée
     merged.reminders = all;
   }
   // Événements: même règle que les rappels (parent seulement, fusion par id, suppression via `eventsDeleted`)
@@ -711,17 +720,17 @@ async function saveFamily(store, email, b) {
   delete merged.eventsDeleted;
   if (isParent && inc.events !== undefined) {
     const r = cleanEvents(inc.events);
-    if (!r) return err(400, 'Événements invalides.');
+    if (!r) return err(400, 'api.events.invalid');
     const gone = new Set(Array.isArray(inc.eventsDeleted) ? inc.eventsDeleted : []);
     const all = [...r, ...merged.events.filter(c => !r.some(x => x.id === c.id))].filter(x => !gone.has(x.id));
-    if (!cleanEvents(all)) return err(400, 'Événements invalides.');   // plafond sur la liste fusionnée
+    if (!cleanEvents(all)) return err(400, 'api.events.invalid');   // plafond sur la liste fusionnée
     merged.events = all;
   }
   // Tableau d'appréciations: parent seulement, remplacé en entier; absent = conservé (Grades.DEFAULT_SCALE si jamais défini)
   merged.gradeScale = cur.gradeScale;
   if (isParent && inc.gradeScale !== undefined) {
     const r = cleanGradeScale(inc.gradeScale);
-    if (!r) return err(400, 'Tableau d\'appréciations invalide.');
+    if (!r) return err(400, 'api.gradeScale.invalid');
     merged.gradeScale = r;
   }
 
@@ -750,6 +759,8 @@ async function saveFamily(store, email, b) {
     delete incChild.xpBase; delete incChild.goldBase;
     // apparence: écrite seulement par setAppearance (une copie périmée ou forgée ne l'écrase pas)
     if (serverChild?.appearance) incChild.appearance = serverChild.appearance; else delete incChild.appearance;
+    // langue: écrite seulement par setLanguage (même règle)
+    if (serverChild?.language) incChild.language = serverChild.language; else delete incChild.language;
 
     if (!serverChild || !serverChild.tasks || !incChild.tasks) {
       return incChild; // No merge needed, return incoming as-is
@@ -829,7 +840,7 @@ async function saveFamily(store, email, b) {
   }
   for (const k of ['requests', 'gradeRequests', 'taskRequests', 'proposals']) merged[k] = mergeById(cur[k], inc[k]);
   const kidIds = new Set(merged.children.map(c => c.id));
-  if (isParent && Array.isArray(merged.rewards) && !merged.rewards.every(r => validShopFields(r, kidIds))) return err(400, 'Articles invalides.');
+  if (isParent && Array.isArray(merged.rewards) && !merged.rewards.every(r => validShopFields(r, kidIds))) return err(400, 'api.shop.invalid');
   // Demande d'achat: le serveur fixe article et prix. Nouvelle demande `pending`: l'article est retrouvé par `rewardId`,
   // sinon par nom exact, et fait foi (nom, icône, prix effectif pour l'enfant). Un enfant ne demande que pour lui, un
   // article existant et visible pour lui; sinon la demande est retirée. Un parent peut garder un article hors boutique,
@@ -863,10 +874,10 @@ async function saveFamily(store, email, b) {
     if (!req || typeof req !== 'object' || dropped.has(req)) continue;
     const oldReq = (cur.requests || []).find(r => (req.id && r.id === req.id) || (!req.id && r.child === req.child && r.name === req.name && r.status === 'pending'));
     if (!oldReq && req.status === 'pending') {
-      await notifyParents(store, inc.id, `🎁 ${req.child} demande '${req.name}'`, `Coût: ${req.cost} or — à valider`, req.icon || '🎁', 'reward', email);
+      await notifyParents(store, inc.id, ['push.reward.request', { child: req.child, name: req.name }], ['push.reward.requestBody', { cost: req.cost }], req.icon || '🎁', 'reward', email);
     }
     if (oldReq?.status === 'pending' && req.status === 'approved') {
-      await notifyChild(store, inc.id, req.child, `🎁 Ta récompense '${req.name}' a été approuvée!`, 'Validée par les parents', req.icon || '🎁', 'reward', email);
+      await notifyChild(store, inc.id, req.child, ['push.reward.approved', { name: req.name }], ['push.reward.approvedBody'], req.icon || '🎁', 'reward', email);
       await logActivity(store, 'buyReward', req.child, inc.id, `${req.name} (${req.cost} or)`);
     }
   }
@@ -944,7 +955,7 @@ async function saveFamily(store, email, b) {
   const knownTaskRequests = new Set((cur.taskRequests || []).map(r => r?.id).filter(Boolean));
   for (const r of inc.taskRequests || []) {
     if (r?.id && r.status === 'pending' && !knownTaskRequests.has(r.id)) {
-      await notifyParents(store, inc.id, `⏳ ${r.child} a terminé '${r.taskName}'`, `À valider: +${r.xp || 0} XP, +${r.gold || 0} or`, '⏳', 'task-request', email);
+      await notifyParents(store, inc.id, ['push.task.request', { child: r.child, name: r.taskName }], ['push.task.requestBody', { xp: r.xp || 0, gold: r.gold || 0 }], '⏳', 'task-request', email);
     }
   }
   // Validation d'une quête -> l'enfant; nouvelle quête ajoutée par un parent -> l'enfant. Appariement par id.
@@ -958,9 +969,9 @@ async function saveFamily(store, email, b) {
       // validation = une date de validation plus récente que celle connue (une copie périmée la ré-affirme à l'identique)
       if (newTask.done === true && newTask.completedAt && Number(newTask.completedAt) > Number(oldTask?.completedAt || 0)) {
         await logActivity(store, 'completeTask', mergedChild.name, inc.name, `${newTask.name} (${newTask.xp || 0} XP)`);
-        await notifyChild(store, inc.id, mergedChild.name, `✅ Tâche validée: '${newTask.name}'`, `+${newTask.xpEarned ?? newTask.xp ?? 0} XP, +${newTask.goldEarned ?? newTask.gold ?? 0} or`, '✅', 'task', email);
+        await notifyChild(store, inc.id, mergedChild.name, ['push.task.approved', { name: newTask.name }], ['push.gain', { xp: newTask.xpEarned ?? newTask.xp ?? 0, gold: newTask.goldEarned ?? newTask.gold ?? 0 }], '✅', 'task', email);
       } else if (isParent && !newTask.done && !oldTask) {
-        await notifyChild(store, inc.id, mergedChild.name, `📋 Nouvelle tâche: '${newTask.name}'`, `+${newTask.xp || 0} XP, +${newTask.gold || 0} or`, newTask.icon || '📋', 'task-new', email);
+        await notifyChild(store, inc.id, mergedChild.name, ['push.task.new', { name: newTask.name }], ['push.gain', { xp: newTask.xp || 0, gold: newTask.gold || 0 }], newTask.icon || '📋', 'task-new', email);
         await logActivity(store, 'addTask', email, inc.id, `${mergedChild.name}: ${newTask.name}`);
       }
     }
@@ -990,7 +1001,7 @@ async function saveFamily(store, email, b) {
       if (seen.get(k) <= (before.get(k) || 0)) continue;
       const sanctionDef = cur.sanctionsList?.find(x => x.name === newSanction.motif);
       const gold = newSanction.gold ?? sanctionDef?.gold ?? 0;
-      await notifyChild(store, inc.id, mergedChild.name, '⚠️ Tu as reçu une sanction', `${newSanction.motif} (-${gold} or)`, '⚠️', 'sanction', email);
+      await notifyChild(store, inc.id, mergedChild.name, ['push.sanction'], ['push.sanctionBody', { motif: newSanction.motif, gold }], '⚠️', 'sanction', email);
       await logActivity(store, 'applySanction', mergedChild.name, inc.id, `${newSanction.motif} (-${gold} or)`);
     }
   }
@@ -1004,11 +1015,11 @@ async function saveFamily(store, email, b) {
       if (!proposal?.id || knownProposals.has(proposal.id) || (proposal.status && proposal.status !== 'pending')) continue;
       const who = proposal.proposedBy || proposal.child;
       if (typeOf(proposal) === 'task') {
-        await notifyParents(store, inc.id, `💡 ${who} propose: '${proposal.name}'`, `+${proposal.xp || 0} XP, +${proposal.gold || 0} or`, '💡', 'proposal', email);
+        await notifyParents(store, inc.id, ['push.proposal.task', { who, name: proposal.name }], ['push.gain', { xp: proposal.xp || 0, gold: proposal.gold || 0 }], '💡', 'proposal', email);
       } else if (typeOf(proposal) === 'quest') {
-        await notifyParents(store, inc.id, `💡 ${who} propose une quête: '${proposal.name}'`, 'À valider avec XP/Or', '💡', 'proposal', email);
+        await notifyParents(store, inc.id, ['push.proposal.quest', { who, name: proposal.name }], ['push.proposal.questBody'], '💡', 'proposal', email);
       } else {
-        await notifyParents(store, inc.id, `🛍️ ${who} propose: '${proposal.name}'`, `Coût: ${proposal.cost || 0} or`, '🛍️', 'proposal', email);
+        await notifyParents(store, inc.id, ['push.proposal.reward', { who, name: proposal.name }], ['push.proposal.rewardBody', { cost: proposal.cost || 0 }], '🛍️', 'proposal', email);
       }
       await logActivity(store, 'propose', who || 'unknown', inc.id, `${typeOf(proposal)}: ${proposal.name}`);
     }
@@ -1033,11 +1044,11 @@ async function saveFamily(store, email, b) {
 
   return { status: 200, body: { family: merged } };
 }
-async function createFamily(store, email, b) {
+async function createFamily(store, email, b, lang) {
   const name = (b.name || '').trim();
   console.log('[CREATE-FAMILY] email:', email);
-  if (!name) return err(400, 'Nom de la famille requis.');
-  const fam = newFamily(name, email);
+  if (!name) return err(400, 'api.family.nameRequired');
+  const fam = newFamily(name, email, lang);
   fam.createdAt = Date.now();
   await updateFamilyNameIndex(store, fam.name, fam.id);
 
@@ -1092,12 +1103,12 @@ async function createFamily(store, email, b) {
 }
 async function deleteFamily(store, email, b) {
   const familyId = b.familyId;
-  if (!familyId) return err(400, 'familyId requis.');
+  if (!familyId) return err(400, 'api.familyId.required');
 
   // Get family and verify ownership from store
   const fam = await store.get('family:' + familyId);
-  if (!fam) return err(404, 'Famille introuvable.');
-  if (fam.owner !== email) return err(403, 'Seul le propriétaire peut supprimer la famille.');
+  if (!fam) return err(404, 'api.family.notFound');
+  if (fam.owner !== email) return err(403, 'api.family.ownerOnlyDelete');
 
   // Remove from all members
   for (const member of fam.members) {
@@ -1122,19 +1133,22 @@ async function deleteFamily(store, email, b) {
 
   return { status: 200, body: { ok: true } };
 }
-async function invite(store, email, b) {
+async function invite(store, email, b, lang) {
   const fid = b.familyId, inv = String(b.email || '').toLowerCase();
-  if (!EMAIL_RE.test(inv)) return err(400, 'Email invalide.');
+  if (!EMAIL_RE.test(inv)) return err(400, 'api.email.invalid');
   const fam = await store.get('family:' + fid);
-  if (!fam) return err(404, 'Famille introuvable.');
-  if (fam.owner !== email) return err(403, 'Seul le propriétaire peut inviter.');
-  if (fam.members.includes(inv)) return err(409, 'Cet adulte a déjà accès.');
+  if (!fam) return err(404, 'api.family.notFound');
+  if (fam.owner !== email) return err(403, 'api.family.ownerOnlyInvite');
+  if (fam.members.includes(inv)) return err(409, 'api.invite.alreadyMember');
   const inviter = await store.get('account:' + email);
   fam.members.push(inv);
   const acc = await store.get('account:' + inv);
   if (acc) { if (!acc.familyIds.includes(fid)) { acc.familyIds.push(fid); await store.set('account:' + inv, acc); } }
   else { const p = (await store.get('invite:' + inv)) || []; if (!p.includes(fid)) { p.push(fid); await store.set('invite:' + inv, p); } }
-  if (emailSender) { await emailSender({ to: inv, subject: `Invitation à la famille « ${fam.name} »`, body: `${inviter?.name || email} vous a invité à rejoindre la famille « ${fam.name} » sur DailyKids Quest IV.` }); }
+  // langue de l'invité s'il a un compte (repli fr), sinon celle de l'invitant (repli: langue de la requête)
+  const mailLang = acc ? langOf(acc.language) : langOf(inviter?.language || lang);
+  const p = { family: fam.name, inviter: inviter?.name || email };
+  if (emailSender) { await emailSender({ to: inv, subject: I18n.t('mail.invite.subject', p, mailLang), body: I18n.t('mail.invite.body', p, mailLang) }); }
 
   // Update store members
   await store.set('family:' + fid, fam);
@@ -1146,9 +1160,9 @@ async function invite(store, email, b) {
 async function removeAdult(store, email, b) {
   const fid = b.familyId, rem = String(b.email || '').toLowerCase();
   const fam = await store.get('family:' + fid);
-  if (!fam) return err(404, 'Famille introuvable.');
-  if (fam.owner !== email) return err(403, 'Seul le propriétaire peut retirer un adulte.');
-  if (rem === fam.owner) return err(400, 'Impossible de retirer le propriétaire.');
+  if (!fam) return err(404, 'api.family.notFound');
+  if (fam.owner !== email) return err(403, 'api.family.ownerOnlyRemove');
+  if (rem === fam.owner) return err(400, 'api.family.cannotRemoveOwner');
   fam.members = fam.members.filter(m => m !== rem);
   const acc = await store.get('account:' + rem);
   if (acc) { acc.familyIds = acc.familyIds.filter(x => x !== fid); await store.set('account:' + rem, acc); }
@@ -1190,33 +1204,44 @@ function cleanAppearance(a) {
 }
 async function setAppearance(store, email, b) {
   const appearance = cleanAppearance(b.appearance);
-  if (!appearance) return err(400, 'Apparence invalide.');
+  if (!appearance) return err(400, 'api.appearance.invalid');
+  return setProfile(store, email, b.childId, 'appearance', appearance);
+}
+// Langue d'un profil: forme seulement (code BCP 47 simple), l'existence de la langue n'est pas vérifiée.
+const LANGUAGE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/;
+async function setLanguage(store, email, b) {
+  const language = b.language;
+  if (typeof language !== 'string' || language.length > 12 || !LANGUAGE.test(language)) return err(400, 'api.language.invalid');
+  return setProfile(store, email, b.childId, 'language', language);
+}
+// Réglage d'un profil: compte parent (sans childId), enfant de sa famille (parent), soi-même (enfant).
+async function setProfile(store, email, childId, field, value) {
   const kid = parseChildEmail(email);
-  if (!kid && b.childId == null) {
+  if (!kid && childId == null) {
     const acc = await store.get('account:' + email);
-    if (!acc) return err(403, 'Accès refusé.');
-    await store.set('account:' + email, { ...acc, appearance });
-    return { status: 200, body: { appearance } };
+    if (!acc) return err(403, 'api.accessDenied');
+    await store.set('account:' + email, { ...acc, [field]: value });
+    return { status: 200, body: { [field]: value } };
   }
   const familyIds = kid ? [kid.familyId] : ((await store.get('account:' + email))?.familyIds || []);
   for (const id of familyIds) {
     const fam = await store.get('family:' + id);
     if (!fam) continue;
     normalizeFamilyData(fam);
-    const c = fam.children.find(x => kid ? x.name === kid.name : x.id === b.childId);
-    if (!c || (kid && b.childId != null && c.id !== b.childId)) continue;
-    c.appearance = appearance;
+    const c = fam.children.find(x => kid ? x.name === kid.name : x.id === childId);
+    if (!c || (kid && childId != null && c.id !== childId)) continue;
+    c[field] = value;
     await store.set('family:' + id, fam);
-    return { status: 200, body: { appearance } };
+    return { status: 200, body: { [field]: value } };
   }
-  return err(403, 'Accès refusé.');
+  return err(403, 'api.accessDenied');
 }
 
 async function unlockChildDirect(store, b, secret) {
   const famname = (b.familyName || '').trim().toLowerCase();
   const childName = (b.childName || '').trim();
   const pin = String(b.pin || '').trim();
-  if (!famname || !childName || !pin) return err(400, 'Tous les parametres requis.');
+  if (!famname || !childName || !pin) return err(400, 'api.child.unlockFieldsRequired');
   const pinKey = `pin|${famname}|${childName.toLowerCase()}`;
   if (lockedFor(pinKey)) return tooMany(lockedFor(pinKey));
   const idx = (await store.get('family-names-index')) || {};
@@ -1233,22 +1258,22 @@ async function unlockChildDirect(store, b, secret) {
     return { status: 200, body: { families: [await withNames(store, fam)], token } };
   }
   recordFailure(pinKey);
-  return err(401, 'Famille ou enfant introuvable, ou PIN incorrect.');
+  return err(401, 'api.child.badPin');
 }
 async function submitGrade(store, famId, b) {
   const { childName, subject, grade, gold } = b;
-  if (!childName || !subject || !grade || gold === undefined) return err(400, 'Tous les champs requis.');
-  if (isNaN(gold) || gold < 0) return err(400, 'Or invalide.');
-  if (typeof childName !== 'string' || typeof subject !== 'string' || !subject.trim() || subject.length > 60) return err(400, 'Matière invalide (60 caractères au plus).');
+  if (!childName || !subject || !grade || gold === undefined) return err(400, 'api.grade.fieldsRequired');
+  if (isNaN(gold) || gold < 0) return err(400, 'api.gold.invalid');
+  if (typeof childName !== 'string' || typeof subject !== 'string' || !subject.trim() || subject.length > 60) return err(400, 'api.grade.badSubject');
 
   // Read from store (single source of truth)
   const fam = await store.get('family:' + famId);
-  if (!fam) return err(404, 'Famille introuvable.');
+  if (!fam) return err(404, 'api.family.notFound');
   normalizeFamilyData(fam);   // anciennes données en objet indexé → tableaux
   // action publique (sans jeton): l'enfant doit exister, et la réponse ne divulgue rien d'autre que ses demandes
-  if (!fam.children.some(c => c?.name === childName)) return err(404, 'Famille introuvable.');
+  if (!fam.children.some(c => c?.name === childName)) return err(404, 'api.family.notFound');
   const parsed = Grades.parseGrade(grade, fam.gradeScale);
-  if (!parsed.ok) return err(400, 'Note invalide.');
+  if (!parsed.ok) return err(400, 'api.grade.invalid');
   const gradeRequests = fam.gradeRequests;
 
   // Create new grade
@@ -1278,7 +1303,7 @@ async function submitGrade(store, famId, b) {
 
   // Envoyer un email au parent
   // Parents prévenus une fois (push; e-mail seulement si l'option est activée)
-  await notifyParents(store, famId, `📝 ${childName} a soumis une note`, `${subject} (${grade}) — or demandé: ${gold}`, '📝', 'grade');
+  await notifyParents(store, famId, ['push.grade.submitted', { child: childName }], ['push.grade.submittedBody', { subject, grade, gold }], '📝', 'grade');
 
   // Réponse minimale: action publique, jamais pin/members/autres enfants
   return { status: 200, body: { family: { gradeRequests: gradeRequests.filter(g => g?.child === childName) } } };
@@ -1286,19 +1311,19 @@ async function submitGrade(store, famId, b) {
 async function approveGrade(store, email, b) {
   const { familyId, gradeId, gold, grade } = b;
   const fam = await store.get('family:' + familyId);
-  if (!fam) return err(404, 'Famille introuvable.');
-  if (!fam.members.includes(email)) return err(403, 'Accès refusé.');
+  if (!fam) return err(404, 'api.family.notFound');
+  if (!fam.members.includes(email)) return err(403, 'api.accessDenied');
   // Normalize family data
   normalizeFamilyData(fam);
   const req = fam.gradeRequests?.find(g => g.id === gradeId);
-  if (!req) return err(404, 'Note introuvable.');
-  if (req.status !== 'pending') return err(400, 'Seules les notes en attente peuvent être approuvées.');
+  if (!req) return err(404, 'api.grade.notFound');
+  if (req.status !== 'pending') return err(400, 'api.grade.approvePendingOnly');
   const goldAmount = (gold !== undefined && gold !== null) ? gold : req.gold;
-  if (!Number.isInteger(goldAmount) || goldAmount < 0 || goldAmount > 100000) return err(400, 'Or invalide.');
+  if (!Number.isInteger(goldAmount) || goldAmount < 0 || goldAmount > 100000) return err(400, 'api.gold.invalid');
   // le parent peut corriger la note; l'originale reste dans `submittedGrade`
   if (grade !== undefined && grade !== null) {
     const p = Grades.parseGrade(grade, fam.gradeScale);
-    if (!p.ok) return err(400, 'Note invalide.');
+    if (!p.ok) return err(400, 'api.grade.invalid');
     if (p.text !== String(req.grade ?? '')) { req.submittedGrade ??= req.grade; req.grade = p.text; }
   }
   const child = fam.children.find(c => c.name === req.child);
@@ -1313,7 +1338,7 @@ async function approveGrade(store, email, b) {
   await logActivity(store, 'approveGrade', email, familyId, `Note approuvée: ${req.child} - ${req.subject}`);
 
   // Notify child about approved grade
-  await notifyChild(store, familyId, req.child, `📝 Ta note en ${req.subject} (${req.grade}) a été validée!`, `+${goldAmount} or`, '✅', 'grade', email)
+  await notifyChild(store, familyId, req.child, ['push.grade.approved', { subject: req.subject, grade: req.grade }], ['push.grade.approvedBody', { gold: goldAmount }], '✅', 'grade', email)
     .catch(e => console.error('[NOTIFY-GRADE] Error:', e.message));
 
   return { status: 200, body: { ok: true, child: child ? { name: child.name, gold: child.gold } : null } };
@@ -1323,14 +1348,14 @@ async function approveGrade(store, email, b) {
 async function editGrade(store, email, b) {
   const { familyId, gradeId, grade } = b;
   const fam = await store.get('family:' + familyId);
-  if (!fam) return err(404, 'Famille introuvable.');
-  if (!fam.members?.includes(email)) return err(403, 'Accès refusé.');
+  if (!fam) return err(404, 'api.family.notFound');
+  if (!fam.members?.includes(email)) return err(403, 'api.accessDenied');
   normalizeFamilyData(fam);
   const req = fam.gradeRequests?.find(g => g.id === gradeId);
-  if (!req) return err(404, 'Note introuvable.');
-  if (req.status !== 'approved') return err(400, 'Seules les notes validées peuvent être modifiées.');
+  if (!req) return err(404, 'api.grade.notFound');
+  if (req.status !== 'approved') return err(400, 'api.grade.editApprovedOnly');
   const p = Grades.parseGrade(grade, fam.gradeScale);
-  if (!p.ok) return err(400, 'Note invalide.');
+  if (!p.ok) return err(400, 'api.grade.invalid');
   const before = req.grade;
   if (p.text !== String(before ?? '')) { req.submittedGrade ??= before; req.grade = p.text; }
   req.editedAt = Date.now();
@@ -1349,11 +1374,11 @@ function isAdminKey(key) {
 
 async function getLevelConfig(store, b) {
   const { familyId, adminKey } = b;
-  if (!familyId) return err(400, 'familyId requis.');
+  if (!familyId) return err(400, 'api.familyId.required');
 
   // Verify admin key
   if (!isAdminKey(adminKey)) {
-    return err(403, 'Clé admin invalide.');
+    return err(403, 'api.admin.badKey');
   }
 
   try {
@@ -1378,28 +1403,28 @@ async function getLevelConfig(store, b) {
     };
   } catch (error) {
     console.error('[GET-LEVEL-CONFIG-ERROR]', error.message);
-    return { status: 500, body: { error: error.message } };
+    return err(500, 'api.raw', { message: error.message });
   }
 }
 
 async function updateLevelConfig(store, b) {
   const { familyId, levelConfig, adminKey } = b;
-  if (!familyId) return err(400, 'familyId requis.');
-  if (!levelConfig) return err(400, 'levelConfig requis.');
+  if (!familyId) return err(400, 'api.familyId.required');
+  if (!levelConfig) return err(400, 'api.level.configRequired');
 
   // Verify admin key
   if (!isAdminKey(adminKey)) {
-    return err(403, 'Clé admin invalide.');
+    return err(403, 'api.admin.badKey');
   }
 
   try {
     // Validate config structure
     if (!levelConfig.levels || !Array.isArray(levelConfig.levels)) {
-      return err(400, 'Invalid level config format');
+      return err(400, 'api.level.badFormat');
     }
 
     if (levelConfig.levels.length === 0 || levelConfig.levels.length > 99) {
-      return err(400, 'Must have 1-99 levels');
+      return err(400, 'api.level.count');
     }
 
     // Validate: levels ordered, XP increasing
@@ -1407,11 +1432,11 @@ async function updateLevelConfig(store, b) {
       const level = levelConfig.levels[i];
 
       if (level.level !== i + 1) {
-        return err(400, `Level at index ${i} should have level ${i + 1}`);
+        return err(400, 'api.level.order', { i, level: i + 1 });
       }
 
       if (i > 0 && level.xpRequired <= levelConfig.levels[i - 1].xpRequired) {
-        return err(400, `XP must increase (level ${i + 1})`);
+        return err(400, 'api.level.xpIncrease', { level: i + 1 });
       }
     }
 
@@ -1431,17 +1456,17 @@ async function updateLevelConfig(store, b) {
     };
   } catch (error) {
     console.error('[UPDATE-LEVEL-CONFIG-ERROR]', error.message);
-    return { status: 500, body: { error: error.message } };
+    return err(500, 'api.raw', { message: error.message });
   }
 }
 
 async function resetLevelConfig(store, b) {
   const { familyId, adminKey } = b;
-  if (!familyId) return err(400, 'familyId requis.');
+  if (!familyId) return err(400, 'api.familyId.required');
 
   // Verify admin key
   if (!isAdminKey(adminKey)) {
-    return err(403, 'Clé admin invalide.');
+    return err(403, 'api.admin.badKey');
   }
 
   try {
@@ -1466,7 +1491,7 @@ async function resetLevelConfig(store, b) {
     };
   } catch (error) {
     console.error('[RESET-LEVEL-CONFIG-ERROR]', error.message);
-    return { status: 500, body: { error: error.message } };
+    return err(500, 'api.raw', { message: error.message });
   }
 }
 
@@ -1662,20 +1687,29 @@ const str = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, m
 const recentPush = new Map();
 const PUSH_DEDUP_MS = 60000;
 // `opts.only(sub)`: ne garde que les appareils concernés (parents, un enfant...). Sans option: toute la famille.
+// `payload` peut être une fonction `lang => payload`: chaque appareil reçoit le texte dans la langue du profil abonné.
 export async function sendPush(store, familyId, payload, opts = {}) {
   const all = (await store.get('push:' + familyId)) || [];
-  console.log(`[PUSH-SEND] Family ${familyId}: ${all.length} subscription(s), payload: ${payload.title}`);
+  const make = typeof payload === 'function' ? payload : () => payload;
+  console.log(`[PUSH-SEND] Family ${familyId}: ${all.length} subscription(s), payload: ${make('fr').title}`);
   if (!all.length) return { sent: 0, removed: 0 };
   const now = Date.now();
   for (const [k, t] of recentPush) if (now - t > PUSH_DEDUP_MS) recentPush.delete(k);
-  const subs = all.filter(s => (!opts.only || opts.only(s)) && !recentPush.has(`${s.subscription.endpoint}|${payload.title}|${payload.body}`));
-  if (!subs.length) return { sent: 0, removed: 0 };
-  for (const s of subs) recentPush.set(`${s.subscription.endpoint}|${payload.title}|${payload.body}`, now);
+  const langs = new Map();
+  const items = [];
+  for (const s of all.filter(s => !opts.only || opts.only(s))) {
+    if (!langs.has(s.email)) langs.set(s.email, typeof payload === 'function' ? await recipientLang(store, familyId, s.email) : 'fr');
+    const p = make(langs.get(s.email));
+    const key = `${s.subscription.endpoint}|${p.title}|${p.body}`;
+    if (!recentPush.has(key)) items.push({ s, p, key });
+  }
+  if (!items.length) return { sent: 0, removed: 0 };
+  for (const { key } of items) recentPush.set(key, now);
   const v = await getVapid(store);
   const wp = { TTL: 3600, vapidDetails: { subject: process.env.VAPID_SUBJECT || 'mailto:admin@dailykids.local', publicKey: v.publicKey, privateKey: v.privateKey } };
   const dead = new Set();
   let sent = 0;
-  await Promise.all(subs.map(s => webpush.sendNotification(s.subscription, JSON.stringify(payload), wp).then(
+  await Promise.all(items.map(({ s, p }) => webpush.sendNotification(s.subscription, JSON.stringify(p), wp).then(
     () => { sent++; },
     e => {
       if (e.statusCode === 404 || e.statusCode === 410) { dead.add(s.subscription.endpoint); return; }
@@ -1686,16 +1720,26 @@ export async function sendPush(store, familyId, payload, opts = {}) {
   if (dead.size) await store.set('push:' + familyId, all.filter(s => !dead.has(s.subscription.endpoint)));
   return { sent, removed: dead.size };
 }
+// Langue du profil lié à un e-mail: enfant (children[].language de sa famille) ou compte parent; repli fr.
+async function recipientLang(store, familyId, email) {
+  const kid = parseChildEmail(email);
+  if (kid) {
+    const fam = await store.get('family:' + (kid.familyId || familyId));
+    const children = Array.isArray(fam?.children) ? fam.children : Object.values(fam?.children || {});
+    return langOf(children.find(c => c?.name === kid.name)?.language);
+  }
+  return langOf((await store.get('account:' + email))?.language);
+}
 async function subscribePush(store, email, b) {
   const fam = await store.get('family:' + b.familyId);
-  if (!fam) return err(404, 'Famille introuvable.');
+  if (!fam) return err(404, 'api.family.notFound');
   // Allow both parents (fam.members) and children (email@enfant.local)
   normalizeFamilyData(fam);
   const isParent = fam.members?.includes(email);
   const isChild = isChildOf(email, fam);
-  if (!isParent && !isChild) return err(403, 'Accès refusé.');
+  if (!isParent && !isChild) return err(403, 'api.accessDenied');
   const s = b.subscription;
-  if (!s || !/^https:\/\//.test(s.endpoint || '') || typeof s.keys?.p256dh !== 'string' || typeof s.keys?.auth !== 'string') return err(400, 'Abonnement invalide.');
+  if (!s || !/^https:\/\//.test(s.endpoint || '') || typeof s.keys?.p256dh !== 'string' || typeof s.keys?.auth !== 'string') return err(400, 'api.push.badSubscription');
   const subscription = { endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth } };
   // ponytail: 20 appareils max par famille, les plus anciens sautent
   const subs = ((await store.get('push:' + fam.id)) || []).filter(x => x.subscription.endpoint !== s.endpoint);
@@ -1705,7 +1749,7 @@ async function subscribePush(store, email, b) {
   return { status: 200, body: { ok: true } };
 }
 async function unsubscribePush(store, email, b) {
-  if (typeof b.endpoint !== 'string') return err(400, 'endpoint requis.');
+  if (typeof b.endpoint !== 'string') return err(400, 'api.push.endpointRequired');
   const acc = await store.get('account:' + email);
   for (const fid of new Set([...(acc?.familyIds || []), b.familyId].filter(Boolean))) {
     const subs = (await store.get('push:' + fid)) || [];
@@ -1716,12 +1760,12 @@ async function unsubscribePush(store, email, b) {
 }
 async function notify(store, email, b) {
   const fam = await store.get('family:' + b.familyId);
-  if (!fam) return err(404, 'Famille introuvable.');
+  if (!fam) return err(404, 'api.family.notFound');
   normalizeFamilyData(fam);
   const isChild = isChildOf(email, fam);
-  if (!fam.members?.includes(email) && !isChild) return err(403, 'Accès refusé.');
+  if (!fam.members?.includes(email) && !isChild) return err(403, 'api.accessDenied');
   const title = str(b.title, 100);
-  if (!title) return err(400, 'title requis.');
+  if (!title) return err(400, 'api.notify.titleRequired');
   const data = b.data && typeof b.data === 'object' && JSON.stringify(b.data).length <= 1024 ? b.data : {};
   const payload = { title, body: str(b.body, 300) || '', icon: str(b.icon, 200) || '/icon-192.svg', badge: str(b.badge, 200) || '/icon-96.svg', tag: str(b.tag, 64), data };
   return { status: 200, body: await sendPush(store, fam.id, payload) };
@@ -1729,15 +1773,17 @@ async function notify(store, email, b) {
 
 // Notifications ciblées: les parents (push + e-mail si l'option est activée) ou un enfant précis (push seulement).
 // `except` = l'auteur de l'action, qui n'est pas prévenu de ce qu'il vient de faire lui-même.
+// `title`/`body`: [clé push.*, paramètres] traduits dans la langue de chaque destinataire.
 async function notifyParents(store, familyId, title, body, icon = '📢', tag = 'action', except = null) {
   try {
     const fam = await store.get('family:' + familyId);
     if (!fam) return;
     const members = fam.members || [];
-    await sendPush(store, familyId, { title, body, icon, badge: '/icon-96.svg', tag, data: { url: '/' } }, { only: s => members.includes(s.email) && s.email !== except });
+    await sendPush(store, familyId, lang => ({ title: tr(title, lang), body: tr(body, lang), icon, badge: '/icon-96.svg', tag, data: { url: '/' } }), { only: s => members.includes(s.email) && s.email !== except });
     if (fam.emailNotifications && emailSender) {
       for (const parentEmail of members.filter(m => m !== except)) {
-        await emailSender({ to: parentEmail, subject: title, body }).catch(e => console.error('[NOTIFY-EMAIL] Error sending to ' + parentEmail + ':', e.message));
+        const lang = await recipientLang(store, familyId, parentEmail);
+        await emailSender({ to: parentEmail, subject: tr(title, lang), body: tr(body, lang) }).catch(e => console.error('[NOTIFY-EMAIL] Error sending to ' + parentEmail + ':', e.message));
       }
     }
   } catch (e) {
@@ -1747,7 +1793,7 @@ async function notifyParents(store, familyId, title, body, icon = '📢', tag = 
 
 async function notifyChild(store, familyId, childName, title, body, icon = '📢', tag = 'action', except = null) {
   try {
-    await sendPush(store, familyId, { title, body, icon, badge: '/icon-96.svg', tag, data: { url: '/' } }, { only: s => parseChildEmail(s.email)?.name === childName && s.email !== except });
+    await sendPush(store, familyId, lang => ({ title: tr(title, lang), body: tr(body, lang), icon, badge: '/icon-96.svg', tag, data: { url: '/' } }), { only: s => parseChildEmail(s.email)?.name === childName && s.email !== except });
   } catch (e) {
     console.error('[NOTIFY-CHILD] Error:', e.message);
   }
@@ -1757,17 +1803,17 @@ async function notifyChild(store, familyId, childName, title, body, icon = '📢
 const remindedAt = new Map();
 async function remindQuest(store, email, b) {
   const fam = await store.get('family:' + b.familyId);
-  if (!fam) return err(404, 'Famille introuvable.');
-  if (!fam.members?.includes(email)) return err(403, 'Accès refusé.');
+  if (!fam) return err(404, 'api.family.notFound');
+  if (!fam.members?.includes(email)) return err(403, 'api.accessDenied');
   const child = fam.children?.find(c => c.id === b.childId);
   const t = child?.tasks?.find(x => x.id === b.taskId);
-  if (!t) return err(404, 'Quête introuvable.');
+  if (!t) return err(404, 'api.quest.notFound');
   const now = Date.now();
-  if (!pendingTasks(child, now).some(x => x.id === t.id)) return err(409, 'Quête déjà validée.');
+  if (!pendingTasks(child, now).some(x => x.id === t.id)) return err(409, 'api.quest.alreadyDone');
   const key = `${fam.id}:${child.id}:${t.id}`;
   for (const [k, at] of remindedAt) if (now - at >= 60_000) remindedAt.delete(k);
-  if (remindedAt.has(key)) return err(429, 'Rappel déjà envoyé, patientez une minute.');
-  const r = await sendPush(store, fam.id, reminderPayload(child.name, [t]), { only: s => parseChildEmail(s.email)?.name === child.name });
+  if (remindedAt.has(key)) return err(429, 'api.remind.tooSoon');
+  const r = await sendPush(store, fam.id, lang => reminderPayload(child.name, [t], lang), { only: s => parseChildEmail(s.email)?.name === child.name });
   const sent = r?.sent ?? 0;
   if (sent) remindedAt.set(key, now);   // rien d'envoyé (aucun appareil, ou erreur): pas de blocage de 60 s
   return { status: 200, body: { ok: true, sent } };
@@ -1796,7 +1842,7 @@ async function remindFamily(store, key, now) {
     const tasks = pendingTasks(child, now).filter(t => !r.questName || t.name === r.questName);
     if (!tasks.length) continue;
     try {
-      sent += (await sendPush(store, fam.id, reminderPayload(child.name, tasks), { only: s => parseChildEmail(s.email)?.name === child.name })).sent;
+      sent += (await sendPush(store, fam.id, lang => reminderPayload(child.name, tasks, lang), { only: s => parseChildEmail(s.email)?.name === child.name })).sent;
     } catch (e) { console.error('[REMINDERS]', e.message); }
   }
   // relu juste avant d'écrire: une sauvegarde parent pendant l'envoi n'est pas écrasée
@@ -1854,21 +1900,21 @@ const round2 = n => Math.round(n * 100) / 100;
 // Charge la famille, vérifie l'accès, résout la période et l'enfant. Retourne { error } ou le contexte.
 async function statsContext(store, email, b) {
   const { familyId, childId, startDate, endDate } = b || {};
-  if (!familyId) return { error: err(400, 'familyId requis.') };
+  if (!familyId) return { error: err(400, 'api.familyId.required') };
   const fam = await store.get('family:' + familyId);
-  if (!fam) return { error: err(404, 'Famille introuvable.') };
-  if (!Array.isArray(fam.members) || !fam.members.includes(email)) return { error: err(403, 'Accès refusé.') };
+  if (!fam) return { error: err(404, 'api.family.notFound') };
+  if (!Array.isArray(fam.members) || !fam.members.includes(email)) return { error: err(403, 'api.accessDenied') };
   normalizeFamilyData(fam);
   const isDay = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && Number.isFinite(Date.parse(s + 'T00:00:00Z'));
-  if (startDate != null && !isDay(startDate)) return { error: err(400, 'startDate invalide (AAAA-MM-JJ).') };
-  if (endDate != null && !isDay(endDate)) return { error: err(400, 'endDate invalide (AAAA-MM-JJ).') };
+  if (startDate != null && !isDay(startDate)) return { error: err(400, 'api.stats.badStart') };
+  if (endDate != null && !isDay(endDate)) return { error: err(400, 'api.stats.badEnd') };
   const end = endDate ? Date.parse(endDate + 'T00:00:00Z') + DAY_MS - 1 : Date.now();
   const start = startDate ? Date.parse(startDate + 'T00:00:00Z') : end - 90 * DAY_MS;
-  if (start > end) return { error: err(400, 'startDate doit précéder endDate.') };
+  if (start > end) return { error: err(400, 'api.stats.badRange') };
   let children = fam.children.filter(c => c && typeof c === 'object');
   if (childId) {
     children = children.filter(c => c.id === childId);
-    if (!children.length) return { error: err(404, 'Enfant non trouvé.') };
+    if (!children.length) return { error: err(404, 'api.child.notFound') };
   }
   const keepUndated = startDate == null && endDate == null;
   const inRange = t => (t == null ? keepUndated : t >= start && t <= end);
@@ -1993,8 +2039,15 @@ async function getSanctionStats(store, email, b) {
   } };
 }
 
-export async function handleApi({ action, token, body = {} }, store) {
-  await ensureSeed(store);
+// point d'entrée: les erreurs (clés api.*) sont traduites ici, dans la langue de la requête (X-Lang, repli fr).
+export async function handleApi({ action, token, body = {}, lang }, store) {
+  const L = langOf(lang);
+  const r = await route({ action, token, body, lang: L }, store);
+  if (r?.tr) { r.body.error = I18n.t(r.body.code, r.tr, L); delete r.tr; }
+  return r;
+}
+async function route({ action, token, body, lang }, store) {
+  await ensureSeed(store);   // démo partagée créée au premier appel, quel qu'il soit: toujours en français (déterministe)
   const secret = await getSecret(store);
   let email = null;
   if (!PUBLIC.has(action)) {
@@ -2003,20 +2056,20 @@ export async function handleApi({ action, token, body = {} }, store) {
     if (email && email.endsWith('@enfant.local')) email = null;   // ancien jeton enfant (sans famille): reconnexion par PIN
     if (!email) {
       console.log('[HANDLEAPI] Authentication failed for action:', action);
-      return err(401, 'Non authentifié.');
+      return err(401, 'api.unauthenticated');
     }
   }
   switch (action) {
-    case 'signup': return signup(store, secret, body);
+    case 'signup': return signup(store, secret, body, lang);
     case 'login': return login(store, secret, body);
-    case 'reset-password': return resetPassword(store, secret, body);
+    case 'reset-password': return resetPassword(store, secret, body, lang);
     case 'unlockChildDirect': return unlockChildDirect(store, body, secret);
     case 'getTaskStats': {
       const { childId, period = 'week' } = body;
       console.log('[GET-TASK-STATS] childId:', childId, 'period:', period);
       if (!childId) {
         console.error('[GET-TASK-STATS] No childId provided');
-        return err(400, 'childId requis.');
+        return err(400, 'api.childId.required');
       }
       let idx = (await store.get('child-id-index')) || {};
       let familyId = idx[childId];
@@ -2042,7 +2095,7 @@ export async function handleApi({ action, token, body = {} }, store) {
         familyId = idx[childId];
       }
 
-      if (!familyId) return err(404, 'Enfant non trouvé.');
+      if (!familyId) return err(404, 'api.child.notFound');
 
       // Read from store
       let child = null;
@@ -2062,7 +2115,7 @@ export async function handleApi({ action, token, body = {} }, store) {
 
       if (!child) {
         console.error('[GET-TASK-STATS] Child not found - childId:', childId, 'familyId:', familyId);
-        return err(404, 'Enfant non trouvé.');
+        return err(404, 'api.child.notFound');
       }
 
       console.log('[GET-TASK-STATS] Found child:', child.name, 'tasks:', child.tasks?.length || 0);
@@ -2095,7 +2148,7 @@ export async function handleApi({ action, token, body = {} }, store) {
         return { status: 200, body: await stateFor(store, email) };
       } catch (error) {
         console.error('[ME-ERROR]', error.message);
-        return err(401, 'Non authentifié.');
+        return err(401, 'api.unauthenticated');
       }
     }
     case 'verifyPassword': {
@@ -2115,21 +2168,21 @@ export async function handleApi({ action, token, body = {} }, store) {
       return { status: 200, body: { ok } };
     }
     case 'changePassword': {
-      if (!email) return err(401, 'Non authentifié.');
+      if (!email) return err(401, 'api.unauthenticated');
       const { newPassword } = body;
       if (!newPassword || newPassword.length < 6) {
-        return err(400, 'Le mot de passe doit faire au moins 6 caractères.');
+        return err(400, 'api.password.tooShort');
       }
       try {
         const account = await store.get('account:' + email);
-        if (!account) return err(404, 'Compte non trouvé.');
+        if (!account) return err(404, 'api.account.notFound');
         const { salt, hash } = hashPassword(newPassword);
         await store.set('account:' + email, { ...account, salt, hash });
         console.log('[CHANGE-PASSWORD] Password updated for email:', email);
         return { status: 200, body: { ok: true } };
       } catch (e) {
         console.error('[CHANGE-PASSWORD] Error:', e.message);
-        return err(400, 'Erreur: ' + e.message);
+        return err(400, 'api.error', { message: e.message });
       }
     }
     case 'pushKey': return { status: 200, body: { key: (await getVapid(store)).publicKey } };
@@ -2139,9 +2192,10 @@ export async function handleApi({ action, token, body = {} }, store) {
     case 'remindQuest': return remindQuest(store, email, body);
     case 'saveFamily': return saveFamily(store, email, body);
     case 'setAppearance': return setAppearance(store, email, body);
-    case 'createFamily': return createFamily(store, email, body);
+    case 'setLanguage': return setLanguage(store, email, body);
+    case 'createFamily': return createFamily(store, email, body, lang);
     case 'deleteFamily': return deleteFamily(store, email, body);
-    case 'invite': return invite(store, email, body);
+    case 'invite': return invite(store, email, body, lang);
     case 'removeAdult': return removeAdult(store, email, body);
     case 'submitGrade': return submitGrade(store, body.familyId, body);
     case 'approveGrade': return approveGrade(store, email, body);
@@ -2155,7 +2209,7 @@ export async function handleApi({ action, token, body = {} }, store) {
     case 'getAdminStats': {
       // Verify admin key
       if (!isAdminKey(body.adminKey)) {
-        return err(403, 'Clé admin invalide.');
+        return err(403, 'api.admin.badKey');
       }
       const families = [];
       const accounts = [];
@@ -2311,13 +2365,13 @@ export async function handleApi({ action, token, body = {} }, store) {
     case 'adminResetPassword': {
       // Verify admin key
       if (!isAdminKey(body.adminKey)) {
-        return err(403, 'Clé admin invalide.');
+        return err(403, 'api.admin.badKey');
       }
       const targetEmail = body.email?.toLowerCase();
-      if (!targetEmail) return err(400, 'Email requis.');
+      if (!targetEmail) return err(400, 'api.email.required');
 
       const acc = await store.get('account:' + targetEmail);
-      if (!acc) return err(404, 'Compte non trouvé.');
+      if (!acc) return err(404, 'api.account.notFound');
 
       // Generate new temporary password
       const newPassword = Math.random().toString(36).substring(2, 10);
@@ -2334,13 +2388,13 @@ export async function handleApi({ action, token, body = {} }, store) {
     case 'adminDeleteAccount': {
       // Verify admin key
       if (!isAdminKey(body.adminKey)) {
-        return err(403, 'Clé admin invalide.');
+        return err(403, 'api.admin.badKey');
       }
       const targetEmail = body.email?.toLowerCase();
-      if (!targetEmail) return err(400, 'Email requis.');
+      if (!targetEmail) return err(400, 'api.email.required');
 
       const acc = await store.get('account:' + targetEmail);
-      if (!acc) return err(404, 'Compte non trouvé.');
+      if (!acc) return err(404, 'api.account.notFound');
 
       // Delete families owned by this account
       for (const famId of acc.familyIds || []) {
@@ -2363,26 +2417,26 @@ export async function handleApi({ action, token, body = {} }, store) {
       return { status: 200, body: { message: `Compte ${targetEmail} et ses familles supprimés` } };
     }
     case 'testEmail': {
-      if (!isAdminKey(body.adminKey)) return err(403, 'Clé admin invalide.');
-      if (typeof body.to !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.to)) return err(400, 'Adresse e-mail destinataire invalide.');
-      if (!emailSender) return err(503, "Aucun expéditeur e-mail configuré (BREVO_API_KEY / EMAIL_FROM).");
-      const r = await emailSender({ to: body.to, subject: 'Test DailyKids', body: 'E-mail de test DailyKids Quest.' });
+      if (!isAdminKey(body.adminKey)) return err(403, 'api.admin.badKey');
+      if (typeof body.to !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.to)) return err(400, 'api.admin.badRecipient');
+      if (!emailSender) return err(503, 'api.admin.noEmailSender');
+      const r = await emailSender({ to: body.to, subject: I18n.t('mail.test.subject', null, lang), body: I18n.t('mail.test.body', null, lang) });
       return { status: 200, body: { ok: !!r?.ok, status: r?.status, detail: r?.detail } };
     }
     case 'adminResetPin': {
       // Verify admin key
       if (!isAdminKey(body.adminKey)) {
-        return err(403, 'Clé admin invalide.');
+        return err(403, 'api.admin.badKey');
       }
       const famId = body.familyId;
       const childId = body.childId;
-      if (!famId || !childId) return err(400, 'Family ID et Child ID requis.');
+      if (!famId || !childId) return err(400, 'api.admin.idsRequired');
 
       const fam = await store.get('family:' + famId);
-      if (!fam) return err(404, 'Famille non trouvée.');
+      if (!fam) return err(404, 'api.admin.familyNotFound');
 
       const child = fam.children?.find(c => c.id === childId);
-      if (!child) return err(404, 'Enfant non trouvé.');
+      if (!child) return err(404, 'api.child.notFound');
 
       // Generate new PIN
       const newPin = Math.random().toString().slice(2, 6);
@@ -2398,13 +2452,13 @@ export async function handleApi({ action, token, body = {} }, store) {
     case 'adminDeleteFamily': {
       // Verify admin key
       if (!isAdminKey(body.adminKey)) {
-        return err(403, 'Clé admin invalide.');
+        return err(403, 'api.admin.badKey');
       }
       const famId = body.familyId;
-      if (!famId) return err(400, 'Family ID requis.');
+      if (!famId) return err(400, 'api.admin.familyIdRequired');
 
       const fam = await store.get('family:' + famId);
-      if (!fam) return err(404, 'Famille non trouvée.');
+      if (!fam) return err(404, 'api.admin.familyNotFound');
 
       // Remove from account's familyIds
       for (const email of fam.members || []) {
@@ -2430,6 +2484,6 @@ export async function handleApi({ action, token, body = {} }, store) {
 
       return { status: 200, body: { message: `Famille ${fam.name} supprimée` } };
     }
-    default: return err(400, 'Action inconnue : ' + action);
+    default: return err(400, 'api.unknownAction', { action });
   }
 }
