@@ -1,0 +1,151 @@
+import { test, expect, settle, newFamily, api, instrument, parentLogin, childLogin, tab, syncCycle } from './helpers.js';
+
+// Tâche 5 i18n: menu « Apparence et langue ». Langue du profil (compte parent, enfant) enregistrée par setLanguage,
+// appliquée sans rechargement (<html lang/dir>, titre, textes), recopiée sur l'appareil (dk-lang), relue à la connexion
+// et à la synchro (le profil gagne; profil sans langue → langue de l'appareil, jamais celle du profil précédent).
+const BASE = 'http://localhost:3100';
+const mk = async (browser, opts = {}) => {
+  const ctx = await browser.newContext({ baseURL: BASE, locale: 'fr-FR', ...opts });
+  const page = await ctx.newPage();
+  await page.clock.install();
+  return { ctx, page };
+};
+const html = page => page.evaluate(() => ({ lang: document.documentElement.lang, dir: document.documentElement.dir, title: document.title }));
+const stored = page => page.evaluate(() => localStorage.getItem('dk-lang'));
+const account = async (request, f) => (await api(request, 'me', {}, f.token)).body.me.language;
+const kid = async (request, f, name) => (await api(request, 'me', {}, f.token)).body.families[0].children.find(c => c.name === name).language;
+const langSelect = scope => scope.locator('select[data-ap-lang]');
+
+test.beforeEach(async ({ page }) => { await page.clock.install(); });
+
+test('parent: bascule fr ↔ en sans rechargement, enregistrée sur le compte et synchronisée sur un autre appareil', async ({ page, browser, request }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  const f = await newFamily(request);
+  await parentLogin(page, f);
+  const B = await mk(browser);
+  await parentLogin(B.page, f);
+
+  await tab(page, 'Famille');
+  await expect(page.locator('#main')).toContainText('🎨 Apparence et langue');
+  const sel = langSelect(page.locator('#ap-self'));
+  await expect(sel.locator('option')).toHaveText(['Français', 'English']);   // noms natifs du registre
+  await expect(sel).toHaveValue('fr');
+  await page.evaluate(() => { window.__noReload = 1; });
+
+  await sel.selectOption('en');
+  await settle(page);
+  expect(await page.evaluate(() => window.__noReload)).toBe(1);             // pas de rechargement
+  expect(await html(page)).toEqual({ lang: 'en', dir: 'ltr', title: 'DailyKids Quest IV' });
+  await expect(page.locator('nav')).toContainText('Family');
+  await expect(page.locator('#main')).toContainText('🎨 Appearance & language');
+  await expect(langSelect(page.locator('#ap-self'))).toHaveValue('en');
+  expect(await stored(page)).toBe('en');
+  expect(await account(request, f)).toBe('en');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+
+  // autre appareil: pris en compte à la synchronisation
+  expect((await html(B.page)).lang).toBe('fr');
+  await syncCycle(B.page);
+  await expect.poll(async () => (await html(B.page)).lang).toBe('en');
+  await expect(B.page.locator('nav')).toContainText('Quests');
+  expect(await stored(B.page)).toBe('en');
+
+  // retour au français, toujours sans rechargement
+  await langSelect(page.locator('#ap-self')).selectOption('fr');
+  await settle(page);
+  expect(await page.evaluate(() => window.__noReload)).toBe(1);
+  expect(await html(page)).toEqual({ lang: 'fr', dir: 'ltr', title: 'DailyKids Quest IV' });
+  await expect(page.locator('nav')).toContainText('Famille');
+  expect(await account(request, f)).toBe('fr');
+
+  // rechargement sans copie locale: le profil du serveur est relu
+  await langSelect(page.locator('#ap-self')).selectOption('en');
+  await settle(page);
+  await page.evaluate(() => localStorage.removeItem('dk-lang'));
+  await page.reload();
+  await page.locator('#pu-pass').fill(f.password);
+  await page.locator('[data-action="unlockParent"]').click();
+  await settle(page);
+  await expect.poll(async () => (await html(page)).lang).toBe('en');
+  await B.ctx.close();
+});
+
+test('détection initiale: navigateur en-GB → interface anglaise avant connexion', async ({ browser }) => {
+  const C = await mk(browser, { locale: 'en-GB' });
+  await instrument(C.page);
+  await C.page.goto('/');
+  await expect(C.page.getByRole('button', { name: 'Log in' })).toBeVisible();
+  expect(await html(C.page)).toMatchObject({ lang: 'en', dir: 'ltr' });
+  await C.ctx.close();
+});
+
+test('connexion: le profil gagne sur l\'appareil; profil sans langue → langue de l\'appareil, pas celle du profil précédent', async ({ browser, request }) => {
+  const f = await newFamily(request);
+  expect((await api(request, 'setLanguage', { language: 'fr' }, f.token)).status).toBe(200);
+  const C = await mk(browser, { locale: 'en-GB' });
+  await instrument(C.page);
+  await C.page.goto('/');
+  await expect(C.page.getByRole('button', { name: 'Log in' })).toBeVisible();
+  await C.page.locator('#au-email').fill(f.email);
+  await C.page.locator('#au-pass').fill(f.password);
+  await C.page.getByRole('button', { name: 'Log in' }).click();
+  await settle(C.page);
+  await expect.poll(async () => (await html(C.page)).lang).toBe('fr');       // profil du parent: fr
+  await expect(C.page.locator('nav')).toContainText('Famille');
+  expect(await stored(C.page)).toBe('fr');
+
+  await C.page.locator('[data-action="logout"]').first().click();
+  await settle(C.page);
+  await C.page.getByRole('button', { name: /Enfant/ }).first().click();
+  await C.page.locator('#ec-famname').fill(f.familyName);
+  await C.page.locator('#ec-name').fill('Lucas');
+  await C.page.locator('#ec-pin').fill('4321');
+  await C.page.locator('[data-action="unlock-child-direct"]').click();
+  await settle(C.page);
+  await expect.poll(async () => (await html(C.page)).lang).toBe('en');       // Lucas n'a pas de langue: celle de l'appareil
+  await expect(C.page.locator('#main')).toContainText('Lucas');
+  await expect(C.page.locator('nav')).toContainText('Quests');
+  await C.ctx.close();
+});
+
+test('enfant: règle sa langue sans toucher à celle du parent', async ({ page, request }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  const f = await newFamily(request);
+  await childLogin(page, f);
+  await page.getByRole('button', { name: /Apparence et langue/ }).click();
+  await langSelect(page.locator('#ap-self')).selectOption('en');
+  await settle(page);
+  expect((await html(page)).lang).toBe('en');
+  await expect(page.locator('nav')).toContainText('Quests');
+  expect(await kid(request, f, 'Emma')).toBe('en');
+  expect(await kid(request, f, 'Lucas')).toBeUndefined();
+  expect(await account(request, f)).toBeUndefined();
+  // une synchro de l'enfant (saveFamily) ne l'efface pas
+  await syncCycle(page);
+  expect(await kid(request, f, 'Emma')).toBe('en');
+  expect((await html(page)).lang).toBe('en');
+});
+
+test('parent: règle la langue d\'un enfant sans changer la sienne; l\'enfant la retrouve à la connexion', async ({ page, browser, request }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  const f = await newFamily(request);
+  await parentLogin(page, f);
+  await tab(page, 'Enfants');
+  await page.getByRole('button', { name: 'Apparence de Lucas' }).click();
+  const box = page.locator(`[data-ap="${f.family.children[1].id}"]`);
+  await langSelect(box).selectOption('en');
+  await settle(page);
+  await expect(langSelect(box)).toHaveValue('en');
+  expect((await html(page)).lang).toBe('fr');                              // le parent garde la sienne
+  expect(await kid(request, f, 'Lucas')).toBe('en');
+  expect(await account(request, f)).toBeUndefined();
+  await page.getByRole('button', { name: 'Enregistrer les enfants' }).click();
+  await settle(page);
+  expect(await kid(request, f, 'Lucas')).toBe('en');
+
+  const C = await mk(browser);
+  await childLogin(C.page, f, 'Lucas', '4321');
+  await expect.poll(async () => (await html(C.page)).lang).toBe('en');
+  expect(await stored(C.page)).toBe('en');
+  await C.ctx.close();
+});

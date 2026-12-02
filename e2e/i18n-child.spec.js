@@ -13,7 +13,8 @@ const frenchIn = page => page.evaluate(([c, w]) => {
     if (!el.getClientRects().length) continue;   // masqué
     for (const a of ['aria-label', 'title', 'placeholder', 'alt']) if (el.getAttribute(a)) texts.push(el.getAttribute(a));
   }
-  return texts.map(s => s.trim()).filter(s => s && (chars.test(s) || words.test(s)));
+  const natives = Object.values(I18n.LOCALES).map(l => l.name);   // sélecteur de langue (tâche 5): noms natifs voulus
+  return texts.map(s => s.trim()).filter(s => s && !natives.includes(s) && (chars.test(s) || words.test(s)));
 }, [FR_CHARS.source, FR_WORDS.source]);
 
 const noFrench = async (page, screen) => {

@@ -183,6 +183,8 @@ describe('notifications dans la langue du destinataire', () => {
     await wait();
     expect(of(devices.A).map(n => [n.title, n.body])).toEqual([["⏳ Emma finished 'Faire son lit'", 'To approve: +10 XP, +5 gold']]);
     expect(of(devices.B).map(n => [n.title, n.body])).toEqual([["⏳ Emma a terminé 'Faire son lit'", 'À valider: +10 XP, +5 or']]);
+    // langue jointe au push: le service worker l'utilise pour ses propres textes (bouton, texte par défaut)
+    expect([of(devices.A)[0].lang, of(devices.B)[0].lang]).toEqual(['en', 'fr']);
     const mail = to => emails.find(m => m.to === to.toLowerCase());
     expect(mail(A.email)).toMatchObject({ subject: "⏳ Emma finished 'Faire son lit'", body: 'To approve: +10 XP, +5 gold' });
     expect(mail(B.email)).toMatchObject({ subject: "⏳ Emma a terminé 'Faire son lit'", body: 'À valider: +10 XP, +5 or' });

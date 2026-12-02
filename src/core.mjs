@@ -1699,7 +1699,7 @@ export async function sendPush(store, familyId, payload, opts = {}) {
   const items = [];
   for (const s of all.filter(s => !opts.only || opts.only(s))) {
     if (!langs.has(s.email)) langs.set(s.email, typeof payload === 'function' ? await recipientLang(store, familyId, s.email) : 'fr');
-    const p = make(langs.get(s.email));
+    const p = typeof payload === 'function' ? { ...make(langs.get(s.email)), lang: langs.get(s.email) } : make(langs.get(s.email));   // lang: textes du service worker
     const key = `${s.subscription.endpoint}|${p.title}|${p.body}`;
     if (!recentPush.has(key)) items.push({ s, p, key });
   }
