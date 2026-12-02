@@ -1,9 +1,12 @@
-import { test, expect, settings, newFamily, parentLogin, childLogin, tab, questTab, addQuestForm, settle, instrument, task } from './helpers.js';
+import { test, expect, settings, newFamily, parentLogin, childLogin, tab, questTab, addQuestForm, unfoldQuests, settle, instrument, task } from './helpers.js';
 import { inputsAudit as audit, SIMS } from './audits.js';
 
 const T0 = Date.now();
 const fixture = fam => {
-  fam.children[0].tasks = [task('Ranger sa chambre', 10, 5)];
+  // 8 quêtes (recherche affichée), toutes fréquences, une terminée
+  fam.children[0].tasks = [task('Ranger sa chambre', 10, 5), task('Lire', 5, 2, { done: true, completedAt: T0 }), task('Arroser', 5, 1),
+    task('Piscine', 20, 10, { frequency: 'weekly' }), task('Cartable', 5, 2, { frequency: 'weekly' }), task('Gâteau', 10, 5, { frequency: 'monthly' }),
+    task('Ranger le garage avec papa et maman tout le samedi après-midi', 30, 15, { frequency: 'unique' }), task('Dents', 5, 1)];
   fam.questList = [{ id: 'q1', icon: '⭐', name: 'Sortir la poubelle', xp: 5, gold: 1, frequency: 'daily' }];
   fam.rewards = [{ id: 'r1', icon: '🍕', name: 'Pizza', cost: 10, lvl: 1 }];
   fam.proposals = [
@@ -48,6 +51,14 @@ for (const [width, height] of [[375, 812], [320, 568]]) for (const sim of Object
     await addQuestForm(page);
     await expect(page.locator('#new-task-name')).toBeVisible();
     await check(page, 'parent Quêtes');
+    await unfoldQuests(page);
+    await check(page, 'parent Quêtes (sections dépliées)');
+    await page.locator('#quest-search').fill('ranger');
+    await check(page, 'parent Quêtes (recherche)');
+    if (sim === 'typique') await page.locator('#quest-groups').screenshot({ path: `docs/ux-screenshots/fr-parent-quetes-recherche-${width}.png` });
+    await page.locator('#quest-search').fill('aucune quête ne porte un nom aussi long que celui-ci');
+    await check(page, 'parent Quêtes (recherche sans résultat)');
+    await page.locator('[data-action="quest-search-clear"]').click();
     for (const name of ['Modèles', 'Rappels', 'Événements']) {
       await questTab(page, name);
       await check(page, `parent Quêtes > ${name}`);
@@ -55,6 +66,10 @@ for (const [width, height] of [[375, 812], [320, 568]]) for (const sim of Object
     await expect(page.locator('#ev-start')).toBeVisible();
     await tab(page, 'À valider');
     await check(page, 'parent À valider');
+    await page.locator('.inbox-chip', { hasText: 'Lucas' }).click();
+    await check(page, 'parent À valider (filtre, vide)');
+    await page.locator('.inbox-chip', { hasText: 'Emma' }).click();
+    await check(page, 'parent À valider (filtre Emma)');
     await tab(page, 'Boutique');
     await check(page, 'parent Boutique');
     await tab(page, 'Statistiques');
@@ -99,6 +114,8 @@ for (const [width, height] of [[375, 812], [320, 568]]) for (const sim of Object
     const kid = await ctx.newPage();
     await childLogin(kid, f);
     await check(kid, 'enfant Quêtes');
+    await kid.locator('[data-action="toggle-task"]').first().click();
+    await check(kid, 'enfant Quêtes (quête cochée, Terminées)');
     await tab(kid, 'Notes');
     await check(kid, 'enfant Notes');
     await tab(kid, 'Boutique');

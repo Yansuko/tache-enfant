@@ -201,30 +201,56 @@ test('sections Modèles, Rappels, Événements: actions existantes, section mém
   await expect(page.getByRole('tab', { name: 'Événements' })).toBeFocused();
 });
 
-test('enfant: quêtes groupées, « Terminées (n) » repliée en bas, validation et bonus inchangés', async ({ page, request }) => {
+test('enfant: quêtes groupées, « Terminées (n) » dépliée jusqu\'à 3 puis repliée, choix mémorisé, validation inchangée', async ({ page, request }) => {
   const f = await newFamily(request, fam => {
-    fam.children[0].tasks = [task('Ranger la chambre', 10, 5), task('Lire', 10, 5, { frequency: 'weekly' }), task('Brosser les dents', 10, 5, { done: true, completedAt: Date.now() })];
+    fam.children[0].tasks = [task('Ranger la chambre', 10, 5), task('Lire', 10, 5, { frequency: 'weekly' }), task('Arroser', 10, 5),
+      task('Nourrir le chat', 10, 5), task('Brosser les dents', 10, 5, { done: true, completedAt: Date.now() })];
   });
   await childLogin(page, f);
   await expect(page.locator('#main .quest-group')).toHaveCount(3);
   expect(await page.locator('#main .quest-group').evaluateAll(g => g.map(x => x.dataset.freq))).toEqual(['daily', 'weekly', 'done']);
   await expect(head(page, 'done')).toContainText('Terminée (1)');
-  await expect(head(page, 'done')).toHaveAttribute('aria-expanded', 'false');
+  await expect(head(page, 'done')).toHaveAttribute('aria-expanded', 'true');     // ≤ 3: dépliée, la quête reste visible
   await expect(page.locator('#main')).toContainText('Mission du jour');
-  await expect(page.locator('#main')).toContainText('1/2');
 
   await rows(page, 'daily').first().click();          // cochée: demande de validation, rangée dans Terminées
   await settle(page);
   await expect(head(page, 'done')).toContainText('Terminées (2)');
-  await expect(group(page, 'daily')).toHaveCount(1);
-  await expect(rows(page, 'daily')).toHaveCount(0);
+  await expect(head(page, 'done')).toHaveAttribute('aria-expanded', 'true');
+  await expect(rows(page, 'done')).toHaveCount(2);
+  await expect(page.locator('#flash')).toHaveAttribute('role', 'status');      // confirmation annoncée (aria-live)
+  await expect(page.locator('#flash')).toBeVisible();
+  await expect(page.locator('#flash')).toContainText('Ranger la chambre');
+  await expect(page.locator('#flash')).toContainText('Terminées');
+  await expect(group(page, 'done')).toHaveClass(/quest-just-done/);           // repère visuel discret
+  expect(await group(page, 'done').evaluate(e => getComputedStyle(e).animationName)).not.toBe('none');
   const fam = await me(request, f);
   expect(fam.taskRequests.filter(r => r.status === 'pending').map(r => r.taskName)).toEqual(['Ranger la chambre']);
 
-  await head(page, 'done').click();
-  await expect(rows(page, 'done')).toHaveCount(2);
+  for (let n = 0; n < 2; n++) { await rows(page, 'daily').first().click(); await settle(page); }
+  await expect(head(page, 'done')).toContainText('Terminées (4)');
+  await expect(head(page, 'done')).toHaveAttribute('aria-expanded', 'false');   // au-delà de 3: repliée
+  await expect(page.locator('#flash')).toContainText('Terminées');             // la confirmation dit où elle est
+
+  await head(page, 'done').click();                   // choix de l'enfant mémorisé
+  await expect(rows(page, 'done')).toHaveCount(4);
   await childLogin(page, f);                          // nouvelle session sur le même appareil
   await expect(head(page, 'done')).toHaveAttribute('aria-expanded', 'true');
+  await head(page, 'done').click();
+  await childLogin(page, f);
+  await expect(head(page, 'done')).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('enfant: confirmation sans animation si prefers-reduced-motion, en anglais via t()', async ({ page, request }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const f = await newFamily(request, fam => { fam.children[0].tasks = [task('Tidy up', 10, 5), task('Read', 10, 5)]; }, { lang: 'en' });
+  await childLogin(page, f);
+  await rows(page, 'daily').first().click();
+  await settle(page);
+  await expect(page.locator('#flash')).toContainText('Tidy up');
+  await expect(page.locator('#flash')).toContainText('Done');
+  await expect(group(page, 'done')).toHaveClass(/quest-just-done/);
+  expect(await group(page, 'done').evaluate(e => getComputedStyle(e).animationName)).toBe('none');
 });
 
 test.describe('mobile', () => {

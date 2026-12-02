@@ -131,7 +131,7 @@ test('session enfant non mémorisée: après rechargement, retour à la connexio
 
 
 test('ajout depuis un modèle déjà validé: l\'enfant, connecté avant, garde la nouvelle quête et rien d\'autre ne change', async ({ browser, request }) => {
-  const validated = (name, xp, gold) => task(name, xp, gold, { done: true, completedAt: Date.now() - 3600000 });
+  const validated = (name, xp, gold) => task(name, xp, gold, { done: true, completedAt: Date.now() });
   const f = await newFamily(request, fam => {
     fam.questList = [{ id: 'q1', icon: '🧹', name: 'Ranger sa chambre', xp: 20, gold: 10, frequency: 'daily' }];
     fam.children[0].tasks = [validated('Ranger sa chambre', 20, 10), validated('Faire ses devoirs', 30, 15), validated('Mettre la table', 10, 5)];

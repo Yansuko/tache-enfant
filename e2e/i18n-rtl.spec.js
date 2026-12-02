@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { test, expect, settings, settle, newFamily, instrument, tab, api } from './helpers.js';
+import { test, expect, settings, settle, newFamily, instrument, tab, api, childLogin } from './helpers.js';
 
 // Tâche 5 i18n: support droite-à-gauche. Une fausse langue `ar-test` (dir rtl) est ajoutée au registre AVANT le
 // chargement de l'app (comme le ferait une vraie langue: entrée LOCALES + I18n.register), le reste retombe en fr.
@@ -124,6 +124,77 @@ test('ar-test: mise en page inversée (topbar, navigation, tableaux), aucun styl
   expect(side).toMatchObject({ bl: '1px', br: '0px' });
   expect(errors).toEqual([]);
   await ctx.close(); await L.ctx.close();
+});
+
+test('ar-test: nouveaux écrans (sections de Quêtes, groupes repliables, recherche, À valider filtré, enfant) sans débordement ni style physique, chevrons inversés', async ({ browser, request }) => {
+  const T0 = Date.now();
+  const f = await newFamily(request, fam => {
+    fam.children[0].tasks = ['Lit', 'Dents', 'Table', 'Chat', 'Plantes', 'Cartable', 'Gâteau', 'Garage'].map((name, i) => ({ id: `t${i}`, icon: '⭐', name, xp: 10, gold: 5,
+      frequency: ['daily', 'weekly', 'monthly', 'unique'][i % 4], done: i === 0, completedAt: i === 0 ? T0 : null }));
+    fam.taskRequests = [{ id: 'tr', child: 'Emma', taskIndex: 0, taskName: 'Lit', xp: 10, gold: 5, status: 'pending', submittedAt: T0 }];
+    fam.proposals = [{ id: 'pq', child: 'Emma', name: 'Voiture', type: 'quest', status: 'pending' }, { id: 'pr', child: 'Emma', name: 'Piscine', cost: 60, type: 'reward', status: 'pending' }];
+    fam.gradeRequests = [{ id: 'g1', child: 'Emma', subject: 'Maths', grade: '12', gold: 5, status: 'pending', submittedAt: T0 }];
+    fam.requests = [{ child: 'Emma', name: 'Pizza', cost: 10, icon: '🍕', status: 'pending', submittedAt: T0 }];
+  });
+  expect((await api(request, 'setLanguage', { language: 'ar-test' }, f.token)).status).toBe(200);
+  const { ctx, page, errors } = await open(browser);
+  await login(page, f);
+  const chev = sel => page.locator(sel).first().evaluate(e => getComputedStyle(e).transform);
+  for (const width of [375, 320]) {
+    await page.setViewportSize({ width, height: 812 });
+    await tab(page, 'المهام');
+    for (const id of ['quests', 'templates', 'reminders', 'events']) {
+      await page.locator(`[data-action="quest-section"][data-section="${id}"]`).click();
+      await settle(page);
+      expect(await noOverflow(page), `section ${id} à ${width}px`).toBe(true);
+      expect(await physicalInline(page), `styles physiques ${id}`).toEqual([]);
+    }
+    await page.locator('[data-action="quest-section"][data-section="quests"]').click();
+    await settle(page);
+    // groupe replié (« Terminées », parent): chevron ▸ inversé (pointe vers la fin de ligne en rtl); déplié: tourné vers le bas
+    const folded = '#main .quest-group-head[aria-expanded="false"] .chev';
+    expect(await chev(folded)).toMatch(/^matrix\(-1/);
+    await page.locator('#main .quest-group-head[aria-expanded="false"]').first().click();
+    expect(await page.locator('#main .quest-group-head[aria-expanded="false"]').count()).toBe(0);
+    expect(await chev('#main .quest-group-head[aria-expanded="true"] .chev')).toMatch(/^matrix\(0, 1, -1, 0/);   // rotate(90deg)
+    await page.locator('[data-action="quest-add-toggle"]').click();
+    await page.locator('#quest-search').fill('a');
+    await settle(page);
+    expect(await noOverflow(page), `recherche à ${width}px`).toBe(true);
+    await page.screenshot({ path: `docs/ux-screenshots/rtl-parent-quetes-${width}.png` });
+    expect(await physicalInline(page)).toEqual([]);
+    await page.locator('[data-action="quest-search-clear"]').click();
+    await page.locator('[data-action="quest-add-toggle"]').click();
+    await page.locator('#main .quest-group-head[data-freq="done"]').click();   // replié à nouveau (état parent par défaut)
+    await tab(page, 'À valider');
+    for (const who of ['Emma', 'Lucas']) {
+      await page.locator('.inbox-chip', { hasText: who }).click();
+      await settle(page);
+      expect(await noOverflow(page), `À valider ${who} à ${width}px`).toBe(true);
+      await page.screenshot({ path: `docs/ux-screenshots/rtl-parent-a-valider-${who}-${width}.png` });
+      expect(await physicalInline(page)).toEqual([]);
+    }
+    await page.locator('.inbox-chip').first().click();
+    await settle(page);
+  }
+  // enfant: mêmes groupes (« Terminées » dépliée jusqu'à 3), quête cochée, rien ne déborde
+  const K = await open(browser);
+  await childLogin(K.page, f);
+  expect(await K.page.evaluate(() => document.documentElement.dir)).toBe('rtl');
+  for (const width of [375, 320]) {
+    await K.page.setViewportSize({ width, height: 812 });
+    await K.page.locator('#main [data-action="toggle-task"]').first().click();
+    await settle(K.page);
+    await expect(K.page.locator('#main .quest-group[data-freq="done"] .quest-group-head')).toHaveAttribute('aria-expanded', 'true');
+    expect(await noOverflow(K.page), `enfant à ${width}px`).toBe(true);
+    await K.page.locator('#main .quest-group').first().evaluate(e => e.scrollIntoView());
+    await K.page.screenshot({ path: `docs/ux-screenshots/rtl-enfant-quetes-${width}.png` });
+    expect(await physicalInline(K.page)).toEqual([]);
+  }
+  expect(K.errors).toEqual([]);
+  await K.ctx.close();
+  expect(errors).toEqual([]);
+  await ctx.close();
 });
 
 test('ar-test: swipe dans le sens de lecture (geste vers la gauche = enfant précédent) et animation inversée', async ({ browser, request }) => {

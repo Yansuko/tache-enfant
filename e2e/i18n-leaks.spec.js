@@ -7,8 +7,8 @@ import { contrastAudit, inputsAudit, SIMS } from './audits.js';
 // aria-label/title/placeholder/alt, valeurs des champs, options des listes et <title>: aucun texte français (accents, mots courants).
 // Hors détection: le nom natif « Français » du sélecteur de langue (voulu). Rejoue aussi, en anglais clair et sombre,
 // l'audit de contraste (theme-screens) et celui des champs de saisie (inputs-overflow); captures à 375 px dans
-// docs/i18n-screenshots/<écran>-<light|dark>.png (ignorées par git).
-const OUT = 'docs/i18n-screenshots';
+// docs/ux-screenshots/en-<écran>-<light|dark>.png (ignorées par git).
+const OUT = 'docs/ux-screenshots';
 const FR_CHARS = /[àâçéèêëîïôûùüÿœæ]/i;
 const FR_WORDS = /\b(le|la|les|des|du|une|et|est|pour|avec|dans|sur|pas|sans|par|vous|ton|ta|tes|mes|ou|aucun|aucune|enfant|enfants|quête|quêtes|tâche|tâches|boutique|niveau|niv|famille|prénom|connexion|connecter|déconnexion|mot de passe|valider|refuser|annuler|modifier|enregistrer|ajouter|assigner|supprimer|retirer|inviter|nouveau|nouvel|nouvelle|modèle|modèles|rappel|rappels|heure|tous|toutes|moyenne|matière|matières|prix|réservé|acheter|achats|proposé|soumise|refusées|approuvées|requis|lun|mer|jeu|ven|sam|dim|quotidienne|hebdomadaire|mensuelle|statistiques|récompenses|appréciations?|bien|tres|très|assez|nom|défaut|semaine|mois|jour|jours|aujourd|hier|chargement|indisponibles?|apparence|couleur|thème|clair|langue|sécurité|compte|propriétaire|invité|gérer|enregistré|erreur|cahier|tb|ab)\b/i;
 
@@ -37,6 +37,10 @@ const fixture = fam => {
     task('Read for 20 minutes', 15, 5, { done: true }),
     task('Lay the table', 5, 2, { done: true, completedAt: T0 - DAY }),
     task('Swimming', 20, 10, { frequency: 'weekly' }),
+    task('Pack your school bag', 5, 2, { frequency: 'weekly' }),
+    task('Bake a cake', 10, 5, { frequency: 'monthly' }),
+    task('Clean the garage', 30, 15, { frequency: 'unique' }),
+    task('Water the plants', 5, 1),
   ];
   emma.sanctions = [{ motif: 'Rude words', gold: 5, date: T0 - DAY }];
   lucas.tasks = [task('Brush your teeth', 5, 1, { done: true, completedAt: T0 - 2 * DAY })];
@@ -98,7 +102,7 @@ for (const [label, scheme] of [['light', 'light'], ['dark', 'dark']]) {
       contrast.push(...await contrastAudit(p, screen, only));
       if (at) await p.locator(at).first().evaluate(el => { el.scrollIntoView({ block: 'start' }); scrollBy(0, -90); });
       else await p.evaluate(() => scrollTo(0, 0));
-      await p.screenshot({ path: `${OUT}/${screen}-${label}.png` });
+      await p.screenshot({ path: `${OUT}/en-${screen}-${label}.png` });
       if (only) return;
       for (const sim of Object.keys(SIMS)) overflow.push(...await inputsAudit(p, screen, sim));
       await p.evaluate(() => document.getElementById('ios-sim')?.remove());
@@ -133,6 +137,12 @@ for (const [label, scheme] of [['light', 'light'], ['dark', 'dark']]) {
     await page.getByRole('button', { name: 'Log in' }).click();
     await expect(page.locator('.topbar')).toContainText('Fam');
     await tab(page, 'Quests');
+    await check(page, 'parent-quests-folded', { at: '#quest-groups' });      // « Done » folded (parent default)
+    await page.locator('#quest-search').fill('clean');                       // active search (8+ quests)
+    await check(page, 'parent-quests-search', { at: '.quest-search' });
+    await page.locator('#quest-search').fill('zzz');
+    await check(page, 'parent-quests-search-empty', { at: '.quest-search' });
+    await page.locator('[data-action="quest-search-clear"]').click();
     for (const h of await page.locator('#main .quest-group-head[aria-expanded="false"]').all()) await h.click();   // sections dépliées
     await page.locator('[data-action="quest-add-toggle"]').click();
     await check(page, 'parent-quests');
@@ -155,8 +165,11 @@ for (const [label, scheme] of [['light', 'light'], ['dark', 'dark']]) {
     await settle(page);
     await check(page, 'parent-inbox');
     await check(page, 'parent-inbox-proposals', { at: '.quest-xp-0' });
-    await page.locator('.inbox-chip').last().click();          // filtre sur un enfant (état vide possible)
+    await page.locator('.inbox-chip', { hasText: 'Lucas' }).click();   // filtre sur un enfant: état vide
     await check(page, 'parent-inbox-filtered');
+    await page.locator('.inbox-chip', { hasText: 'Emma' }).click();
+    await check(page, 'parent-inbox-emma');
+    await page.locator('.inbox-chip').first().click();
     await tab(page, 'Stats');                                  // historique des notes: Statistiques > Notes
     await page.locator('.grade-approved [data-action="edit-grade"]').first().click();
     await page.locator('details.grade-refused').evaluate(d => { d.open = true; });
@@ -223,6 +236,8 @@ for (const [label, scheme] of [['light', 'light'], ['dark', 'dark']]) {
     await p2.locator('#au-pass').fill(g.password);
     await p2.getByRole('button', { name: 'Log in' }).click();
     await expect(p2.locator('.topbar')).toContainText('Fam');
+    await tab(p2, 'To review');                                  // nothing to review: empty state
+    await check(p2, 'parent-inbox-empty');
     await p2.locator('#role-seg label', { hasText: 'Child' }).click();
     await p2.getByRole('button', { name: 'Create my PIN' }).click();
     await expect(p2.locator('#pin-input-2')).toBeVisible();
@@ -241,6 +256,9 @@ for (const [label, scheme] of [['light', 'light'], ['dark', 'dark']]) {
     await kid.locator('[data-action="ap-toggle"]').click();
     await check(kid, 'child-quests');
     await check(kid, 'child-appearance', { at: '#ap-self' });
+    await kid.locator('[data-action="toggle-task"]').first().click();      // ticked quest: confirmation + « Done »
+    await expect(kid.locator('#flash')).toBeVisible();
+    await check(kid, 'child-quest-ticked', { at: '.quest-group[data-freq="done"]' });
     await tab(kid, 'Grades');
     await kid.locator('#grade-subject').fill('Science');
     await kid.locator('#grade-value').fill('abc');

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test, expect, newFamily, me, api, parentLogin, settle, syncCycle, settings, tab, task } from './helpers.js';
 
 // UX v2, tâche 1: barre parent à 5 onglets et page Réglages en rubriques (blocs de l'ancien Famille/Enfants repris tels quels).
@@ -132,16 +133,46 @@ test('rubrique ouverte conservée: synchro 10 s, changement d\'onglet; un appui 
   await expect(page.locator('[data-action="settings-open"]')).toHaveCount(RUBRIQUES.length);
 });
 
-test('anciennes adresses: ?tab=famille, ?tab=grades et ?tab=quetes ouvrent le bon onglet sans erreur', async ({ page, request }) => {
+test('anciennes adresses et raccourcis du manifest: chaque ?tab= ouvre le bon onglet (parent et enfant), sans erreur console', async ({ page, browser, request }) => {
   const f = await newFamily(request);
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  const manifest = JSON.parse(readFileSync(new URL('../public/manifest.json', import.meta.url), 'utf8'));
+  const shortcuts = manifest.shortcuts.map(s => [new URL(s.url, 'http://x').searchParams.get('tab'), s.url]);
+  expect(shortcuts.length).toBeGreaterThan(0);
   await parentLogin(page, f);
-  for (const [old, id] of [['famille', 'reglages'], ['enfants', 'reglages'], ['grades', 'inbox'], ['quetes', 'taches']]) {
+  const PARENT = [['famille', 'reglages'], ['enfants', 'reglages'], ['grades', 'inbox'], ['quetes', 'taches'], ['boutique', 'sanctions'],
+    ['sanctions', 'sanctions'], ['stats', 'stats'], ['inbox', 'inbox'], ['taches', 'taches'], ['reglages', 'reglages'], ['inconnu', 'taches'],
+    ...shortcuts.map(([id]) => [id, id])];          // un raccourci du manifest ouvre son propre onglet
+  for (const [old, id] of PARENT) {
     await page.goto(`/?tab=${old}`);
     await page.locator('#pu-pass').fill(f.password);
     await page.locator('#pu-pass').press('Enter');
     await settle(page);
     await expect(page.locator(`nav button[data-tab="${id}"]`), old).toHaveClass(/active/);
+    await expect(page.locator('#main'), old).not.toBeEmpty();
+    expect(new URL(page.url()).search, old).toBe('');           // l'adresse est nettoyée
   }
+  // enfant (session enfant sur l'appareil): anciens ids ramenés aux 3 onglets enfant
+  const kid = await (await browser.newContext({ baseURL: 'http://localhost:3100', locale: 'fr-FR' })).newPage();
+  kid.on('pageerror', e => errors.push(e.message));
+  kid.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await kid.goto('/');
+  await kid.getByRole('button', { name: /Enfant/ }).first().click();
+  await kid.locator('#ec-famname').fill(f.familyName);
+  await kid.locator('#ec-name').fill('Emma');
+  await kid.locator('#ec-pin').fill('1234');
+  await kid.locator('#ec-remember').check();                  // session enfant mémorisée: les liens rouvrent l'app enfant
+  await kid.getByRole('button', { name: 'Se connecter' }).click();
+  await expect(kid.locator('#main')).toContainText('Emma');
+  for (const [old, id] of [['quetes', 'accueil'], ['grades', 'notes'], ['boutique', 'recompenses'], ['inbox', 'accueil'], ['reglages', 'accueil'], ...shortcuts.map(([o]) => [o, 'accueil'])]) {
+    await kid.goto(`/?tab=${old}`);
+    await settle(kid);
+    await expect(kid.locator(`nav button[data-tab="${id}"]`), `enfant ${old}`).toHaveClass(/active/);
+  }
+  await kid.context().close();
+  expect(errors).toEqual([]);
 });
 
 test('sans enfant: Réglages > Enfants s\'ouvre d\'office', async ({ page, request }) => {

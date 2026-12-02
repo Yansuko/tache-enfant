@@ -57,6 +57,8 @@
   .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   .inbox-chip { position: relative; cursor: pointer; font-size: 14px; padding: 6px 12px; max-width: 100%; overflow-wrap: anywhere; }
   .inbox-chip input { font-size: 16px; }   /* pas de zoom iOS */
+  /* pastille de filtre choisie: pleine (accent), les autres en contour; une seule lecture « choisi / pas choisi » */
+  .inbox-chip.tag-accent, .grade-chips .tag-accent { background: var(--color-accent); color: var(--color-on-accent); border: 1px solid var(--color-accent); }
   .inbox-chip:has(input:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 2px; }
   #grade-history:not([hidden]) { display: flex; }
   .deck { display: grid; grid-template-columns: 1fr; gap: 10px; }
@@ -293,7 +295,7 @@ initAuth();
   <nav class="bottom-nav" id="nav"></nav>
 </div>
 <div id="pending-live" class="sr-only" aria-live="polite"></div>
-<div id="flash" role="status" hidden></div>
+<div id="flash" role="status" dir="auto" hidden></div>
 <div id="toast" style="display:none" data-i18n="ui.toast.syncFailed">⚠️ Synchronisation échouée — vérifie ta connexion</div>
 
 <script>
@@ -1194,7 +1196,10 @@ let questQuery = '';        // recherche (dès 8 quêtes): survit au re-rendu et
 let questFormOpen = false;  // formulaire d'ajout déplié
 const SEARCH_MIN = 8;
 const foldKey = (c, freq) => `${state.role}:${c.id || c.name}:${freq}`;
-const questOpen = (c, freq) => questFolds[foldKey(c, freq)] ?? freq !== 'done';   // « Terminées » repliée par défaut
+// « Terminées » repliée par défaut; côté enfant, dépliée tant qu'elle compte ≤ 3 quêtes (une quête cochée reste visible)
+const DONE_OPEN_MAX = 3;
+let questJustDone = '';     // « Terminées » de l'enfant qui vient de recevoir une quête cochée: repère visuel bref
+const questOpen = (c, freq) => questFolds[foldKey(c, freq)] ?? (freq !== 'done' || (state.role === 'enfant' && (c.tasks || []).filter(x => x?.done).length <= DONE_OPEN_MAX));
 // sections repliables des quêtes d'un enfant; data-i = index dans c.tasks (actions inchangées)
 function questGroups(c, small, query = '') {
   const shown = query ? new Set(Ux.filterQuests(c.tasks, query)) : null;
@@ -1203,7 +1208,7 @@ function questGroups(c, small, query = '') {
   const sec = (freq, title, items, meta) => {
     const open = questOpen(c, freq), id = `qg-${freq}`;
     return `
-    <section class="quest-group" data-freq="${freq}">
+    <section class="quest-group${foldKey(c, freq) === questJustDone ? ' quest-just-done' : ''}" data-freq="${freq}">
       <h3 class="quest-group-title"><button type="button" class="quest-group-head" data-action="quest-fold" data-freq="${freq}" aria-expanded="${open}" aria-controls="${id}">
         <span class="chev" aria-hidden="true">▸</span><span class="quest-group-name">${esc(title)}</span>${meta}
       </button></h3>
@@ -2523,7 +2528,10 @@ const ACTIONS = {
     console.log(`[TOGGLE-BEFORE-SAVE-${toggleId}] ${toggleTime} About to call await save()`);
     await save();
     console.log(`[TOGGLE-AFTER-SAVE-${toggleId}] ${toggleTime} save() completed, calling render()`);
+    const justDone = t.done && state.role === 'enfant';   // cochée: dire où elle est allée (« Terminées »), repère visuel discret
+    if (justDone) { questJustDone = foldKey(c, 'done'); setTimeout(() => { questJustDone = ''; }, 2000); }
     render();
+    if (justDone) flash(I18n.t('ui.quests.movedToDone', { name: t.name }));
     console.log(`[TOGGLE-END-${toggleId}] ${toggleTime} toggle-task completed`);
   },
   'del-task': el => { child().tasks.splice(+el.dataset.i, 1); },

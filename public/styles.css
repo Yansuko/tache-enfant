@@ -415,3 +415,9 @@ button.tag { font: inherit; }
 .quest-group-bar { flex-basis: 100%; height: 4px; border-radius: 999px; background: var(--tint-neutral); overflow: hidden; }
 .quest-group-bar > span { display: block; height: 100%; background: var(--color-accent-2-600); border-radius: 999px; }
 .quest-group-body[hidden], #quest-add-form[hidden], .quest-search [hidden] { display: none; }
+/* quête cochée par l'enfant: repère bref sur « Terminées » (où elle est allée) */
+@keyframes quest-just-done { from { box-shadow: 0 0 0 3px var(--color-accent); } to { box-shadow: 0 0 0 3px transparent; } }
+.quest-group.quest-just-done { border-radius: var(--radius-md); animation: quest-just-done 1.6s ease-out; }
+@media (prefers-reduced-motion: reduce) { .quest-group.quest-just-done { animation: none; } }
+/* recherche de quêtes: la croix native du champ doublait le bouton ✕ de l'app */
+#quest-search::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
