@@ -7,5 +7,5 @@ export default defineConfig({
   workers: 1,
   timeout: 60000,
   reporter: 'list',
-  use: { baseURL: 'http://localhost:3100', headless: true, launchOptions: process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {} },
+  use: { baseURL: 'http://localhost:3100', locale: 'fr-FR', headless: true, launchOptions: process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {} },
 });
