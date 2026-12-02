@@ -1,4 +1,4 @@
-import { test, expect, settle, newFamily, api, instrument, parentLogin, childLogin, tab, syncCycle } from './helpers.js';
+import { test, expect, settings, settle, newFamily, api, instrument, parentLogin, childLogin, tab, syncCycle } from './helpers.js';
 
 // Tâche 5 i18n: menu « Apparence et langue ». Langue du profil (compte parent, enfant) enregistrée par setLanguage,
 // appliquée sans rechargement (<html lang/dir>, titre, textes), recopiée sur l'appareil (dk-lang), relue à la connexion
@@ -25,7 +25,7 @@ test('parent: bascule fr ↔ en sans rechargement, enregistrée sur le compte et
   const B = await mk(browser);
   await parentLogin(B.page, f);
 
-  await tab(page, 'Famille');
+  await settings(page, 'Apparence et langue');
   await expect(page.locator('#main')).toContainText('🎨 Apparence et langue');
   const sel = langSelect(page.locator('#ap-self'));
   await expect(sel.locator('option')).toHaveText(['Français', 'English']);   // noms natifs du registre
@@ -36,7 +36,7 @@ test('parent: bascule fr ↔ en sans rechargement, enregistrée sur le compte et
   await settle(page);
   expect(await page.evaluate(() => window.__noReload)).toBe(1);             // pas de rechargement
   expect(await html(page)).toEqual({ lang: 'en', dir: 'ltr', title: 'DailyKids Quest IV' });
-  await expect(page.locator('nav')).toContainText('Family');
+  await expect(page.locator('nav')).toContainText('Settings');
   await expect(page.locator('#main')).toContainText('🎨 Appearance & language');
   await expect(langSelect(page.locator('#ap-self'))).toHaveValue('en');
   expect(await stored(page)).toBe('en');
@@ -55,7 +55,7 @@ test('parent: bascule fr ↔ en sans rechargement, enregistrée sur le compte et
   await settle(page);
   expect(await page.evaluate(() => window.__noReload)).toBe(1);
   expect(await html(page)).toEqual({ lang: 'fr', dir: 'ltr', title: 'DailyKids Quest IV' });
-  await expect(page.locator('nav')).toContainText('Famille');
+  await expect(page.locator('nav')).toContainText('Réglages');
   expect(await account(request, f)).toBe('fr');
 
   // rechargement sans copie locale: le profil du serveur est relu
@@ -91,7 +91,7 @@ test('connexion: le profil gagne sur l\'appareil; profil sans langue → langue 
   await C.page.getByRole('button', { name: 'Log in' }).click();
   await settle(C.page);
   await expect.poll(async () => (await html(C.page)).lang).toBe('fr');       // profil du parent: fr
-  await expect(C.page.locator('nav')).toContainText('Famille');
+  await expect(C.page.locator('nav')).toContainText('Réglages');
   expect(await stored(C.page)).toBe('fr');
 
   await C.page.locator('[data-action="logout"]').first().click();
@@ -130,7 +130,7 @@ test('parent: règle la langue d\'un enfant sans changer la sienne; l\'enfant la
   await page.setViewportSize({ width: 375, height: 800 });
   const f = await newFamily(request);
   await parentLogin(page, f);
-  await tab(page, 'Enfants');
+  await settings(page, 'Enfants');
   await page.getByRole('button', { name: 'Apparence de Lucas' }).click();
   const box = page.locator(`[data-ap="${f.family.children[1].id}"]`);
   await langSelect(box).selectOption('en');

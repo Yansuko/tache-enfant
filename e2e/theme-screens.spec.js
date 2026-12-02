@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { test, expect, newFamily, parentLogin, childLogin, tab, settle, instrument, task, api, DAY } from './helpers.js';
+import { test, expect, settings, newFamily, parentLogin, childLogin, tab, settle, instrument, task, api, DAY } from './helpers.js';
 import { contrastAudit as audit } from './audits.js';
 
 // Tâche 4 V2: tous les écrans, en clair et en sombre à 375 px. Pour chaque texte visible: contraste WCAG ≥ 4,5:1
@@ -113,7 +113,7 @@ for (const [label, scheme] of Object.entries(MODES)) {
     await page.locator('[data-action="edit-event"]').first().click();
     await check(page, 'parent-quetes-evenement', { at: '#ev-name' });
     await check(page, 'parent-quetes-modeles', { at: '#qd-name' });
-    await tab(page, 'Notes');
+    await tab(page, 'À valider');
     await page.locator('#grade-note-p1').fill('abc');
     await page.locator('[data-action="approve-grade"]').click();
     await settle(page);
@@ -136,16 +136,19 @@ for (const [label, scheme] of Object.entries(MODES)) {
       await expect(page.locator('#xs-stats .xs-boxes')).toBeVisible();
       await check(page, `parent-statistiques-${name}`, { at: '#xs-stats' });
     }
-    await tab(page, 'Enfants');
+    await settings(page, 'Enfants');
     await page.locator('[data-action="ap-child"]').first().click();
     await check(page, 'parent-enfants');
-    await tab(page, 'Famille');
-    await check(page, 'parent-famille');
-    await check(page, 'parent-famille-apparence', { at: '#ap-self' });
-    await check(page, 'parent-famille-securite', { at: '#change-password-new' });
+    await settings(page);
+    await check(page, 'parent-reglages');
+    for (const [r, at] of [['Apparence', '#ap-self'], ['Notifications'], ['Compte', '#change-password-new'], ['Famille', '#invite-email'], ['Barème', '[data-action="reset-scale"]']]) {
+      await settings(page, r);
+      await check(page, `parent-reglages-${r}`, at ? { at } : undefined);
+    }
 
     // états survolés (boutons, pastilles, onglets) et fenêtres (message bref, échec de synchro, montée de niveau)
     for (const sel of ['.btn-primary', '.btn-secondary', '.btn-ghost', '.ap-swatch', '.ap-seg .seg-opt', '#role-seg .seg-opt', 'nav button']) {
+      if (sel === '.ap-swatch') await settings(page, 'Apparence');   // pastilles et modes: rubrique Apparence
       await settle(page);
       await page.locator(`${sel}:visible`).first().hover();   // défile jusqu'à l'élément; relocalisé si un rendu le remplace
       bad.push(...(await audit(page, `survol ${sel}`, `${sel}:hover`)));

@@ -1,4 +1,4 @@
-import { test, expect, newFamily, me, emma, api, parentLogin, childLogin, tab, syncCycle, settle, task, taskCard, DAY } from './helpers.js';
+import { test, expect, settings, newFamily, me, emma, api, parentLogin, childLogin, tab, syncCycle, settle, task, taskCard, DAY } from './helpers.js';
 
 const BASE = 'http://localhost:3100';
 const mkPage = async (browser) => { const ctx = await browser.newContext({ baseURL: BASE }); const page = await ctx.newPage(); await page.clock.install(); return { ctx, page }; };
@@ -57,11 +57,12 @@ test('famille: option e-mail enregistrée, adulte invité puis retiré, seconde 
   const f = await newFamily(request);
   page.on('dialog', d => d.accept());
   await parentLogin(page, f);
-  await tab(page, 'Famille');
+  await settings(page, 'Notifications');
 
   await page.locator('#email-notif-enabled').check();
   await settle(page);
   expect((await me(request, f)).emailNotifications).toBe(true);
+  await settings(page, 'Famille');
 
   const guest = `invite-${Date.now()}@test.fr`;
   await page.locator('#invite-email').fill(guest);
@@ -76,7 +77,7 @@ test('famille: option e-mail enregistrée, adulte invité puis retiré, seconde 
   await page.locator('[data-action="add-family"]').click();
   await settle(page);
   expect((await api(request, 'me', {}, f.token)).body.families.length).toBe(2);
-  await tab(page, 'Famille');
+  await settings(page, 'Famille');
   await page.locator(`[data-action="delete-family"][data-id="${f.family.id}"]`).click();      // supprime la première (non active)
   await settle(page);
   expect((await api(request, 'me', {}, f.token)).body.families.map(x => x.name)).toEqual(['À supprimer']);
@@ -89,7 +90,7 @@ test('le parent refuse une note: aucun or, la note n\'est plus à valider', asyn
   await childLogin(C.page, f);
   await api(request, 'submitGrade', { familyId: f.family.id, childName: 'Emma', subject: 'Histoire', grade: '4/20', gold: 30 });
   await parentLogin(P.page, f);
-  await tab(P.page, 'Notes');
+  await tab(P.page, 'À valider');
   await expect(P.page.locator('#main')).toContainText('Histoire');
   await P.page.locator('[data-action="refuse-grade"]').click();
   await settle(P.page);
@@ -238,12 +239,12 @@ test('statistiques: périodes et choix de l\'enfant mettent les chiffres à jour
 test('enfants: « 📊 » ouvre les statistiques de l\'enfant; « Enregistrer les enfants » enregistre sans erreur', async ({ page, request }) => {
   const f = await newFamily(request, fam => { fam.children[1].tasks = [task('Chien', 16, 8, { done: true, completedAt: Date.now() })]; });
   await parentLogin(page, f);
-  await tab(page, 'Enfants');
+  await settings(page, 'Enfants');
   await page.locator('[data-action="view-stats"]').nth(1).click();
   await settle(page);
   await expect(page.locator('#main')).toContainText('Tâches complétées');
   await expect(page.locator('#stats-child-select')).toHaveValue(/.+/);
-  await tab(page, 'Enfants');
+  await settings(page, 'Enfants');
   await page.getByRole('button', { name: 'Enregistrer les enfants' }).click();
   await settle(page);
   await expect(page.locator('#toast')).toBeHidden();
@@ -263,7 +264,7 @@ test('écran « Notes » de l\'enfant: la note soumise est « en attente », pui
   await expect(C.page.locator('#main')).toContainText('Géographie');
 
   await parentLogin(P.page, f);
-  await tab(P.page, 'Notes');
+  await tab(P.page, 'À valider');
   await P.page.getByRole('button', { name: 'Approuver' }).click();
   await settle(P.page);
   await syncCycle(C.page);
@@ -300,7 +301,7 @@ test('statistiques: une quête quotidienne validée plusieurs fois compte à cha
   await settle(C.page);
   await parentLogin(P.page, f);
   await tab(P.page, 'Quêtes');
-  await P.page.getByRole('button', { name: 'Valider' }).click();                                // le parent valide une 2e fois
+  await P.page.getByRole('button', { name: 'Valider', exact: true }).click();                                // le parent valide une 2e fois
   await settle(P.page);
 
   await tab(P.page, 'Statistiques');

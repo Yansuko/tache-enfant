@@ -1,4 +1,4 @@
-import { test, expect, newFamily, parentLogin, childLogin, tab, settle } from './helpers.js';
+import { test, expect, settings, newFamily, parentLogin, childLogin, tab, settle } from './helpers.js';
 
 test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
 
@@ -51,10 +51,10 @@ test('parent: un geste vertical ou parti d\'un champ ne change pas d\'enfant', a
   await expect(page.locator('#new-task-name')).toHaveValue('Brouillon');
 });
 
-test('parent: onglet sans sélecteur d\'enfant (Notes) ne réagit pas au swipe', async ({ page, request }) => {
+test('parent: onglet sans sélecteur d\'enfant (Réglages) ne réagit pas au swipe', async ({ page, request }) => {
   const f = await newFamily(request);
   await parentLogin(page, f);
-  await tab(page, 'Notes');
+  await settings(page);
   await swipe(page, '#main', LEFT);
   await tab(page, 'Quêtes');
   await expect(parentKid(page)).toHaveValue('0');

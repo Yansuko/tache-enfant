@@ -98,7 +98,7 @@ test('une quête déjà validée puis réassignée arrive à faire, même après
   await assign();
   await expect(taskChecks(page, 'Faire son lit')).toHaveCount(1);
   await taskChecks(page, 'Faire son lit').first().click();                 // l'enfant coche
-  await page.locator('.card', { hasText: 'Faire son lit' }).getByRole('button', { name: 'Valider' }).click();   // le parent valide
+  await page.locator('.card', { hasText: 'Faire son lit' }).getByRole('button', { name: 'Valider', exact: true }).click();   // le parent valide
   await expect(taskChecks(page, 'Faire son lit').first()).toHaveClass(/done/);
 
   await assign();                                                           // même modèle, de nouveau

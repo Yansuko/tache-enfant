@@ -1,4 +1,4 @@
-import { test, expect, newFamily, api, parentLogin, childLogin, tab, settle } from './helpers.js';
+import { test, expect, settings, newFamily, api, parentLogin, childLogin, tab, settle } from './helpers.js';
 
 test.beforeEach(async ({ page }) => { await page.clock.install(); });
 
@@ -37,7 +37,7 @@ test('parent: aucune demande automatique; un clic sur le bouton demande l\'autor
   expect((await d.push()).permissionCalls).toEqual([]);                    // rien sans geste (sinon iPhone l'ignore)
   expect(d.subscribed).toEqual([]);
 
-  await tab(d.page, 'Famille');
+  await settings(d.page, 'Notifications');
   await expect(enableButton(d.page)).toBeVisible();
   await enableButton(d.page).click();
   await settle(d.page);

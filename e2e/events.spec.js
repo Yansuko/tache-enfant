@@ -68,9 +68,9 @@ test('Emma coche une quête de 10 XP, le parent approuve: +20 XP, stable après 
 
   await parentLogin(page, f);
   await tab(page, 'Quêtes');
-  await page.getByRole('button', { name: 'Valider' }).click(); await settle(page);
+  await page.getByRole('button', { name: 'Valider', exact: true }).click(); await settle(page);
   await page.locator('.seg-opt', { hasText: 'Lucas' }).click(); await settle(page);
-  await page.getByRole('button', { name: 'Valider' }).click(); await settle(page);
+  await page.getByRole('button', { name: 'Valider', exact: true }).click(); await settle(page);
   let fam = await me(request, f);
   expect([emma(fam).xp, emma(fam).gold]).toEqual([20, 105]);
   expect(emma(fam).tasks[0]).toMatchObject({ done: true, xpEarned: 20, goldEarned: 5 });
@@ -95,7 +95,7 @@ test('événement terminé: gain normal, pas de bandeau', async ({ page, request
   });
   await parentLogin(page, f);
   await tab(page, 'Quêtes');
-  await page.getByRole('button', { name: 'Valider' }).click();
+  await page.getByRole('button', { name: 'Valider', exact: true }).click();
   await settle(page);
   const e = emma(await me(request, f));
   expect([e.xp, e.gold]).toEqual([10, 105]);
@@ -115,7 +115,7 @@ test('bonus du jour multiplié (XP ×2, Or ×2)', async ({ browser, page, reques
   await C.page.screenshot({ path: 'test-results/events-child-375.png' });
   await parentLogin(page, f);
   await tab(page, 'Quêtes');
-  await page.getByRole('button', { name: 'Valider' }).click();
+  await page.getByRole('button', { name: 'Valider', exact: true }).click();
   await settle(page);
   const e = emma(await me(request, f));
   expect([e.xp, e.gold]).toEqual([20 + 60, 100 + 10 + 30]);

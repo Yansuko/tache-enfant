@@ -1,4 +1,4 @@
-import { test, expect, newFamily, me, emma, parentLogin, childLogin, tab, settle } from './helpers.js';
+import { test, expect, settings, newFamily, me, emma, parentLogin, childLogin, tab, settle } from './helpers.js';
 
 const BASE = 'http://localhost:3100';
 const mkPage = async (browser, viewport) => { const ctx = await browser.newContext({ baseURL: BASE, ...(viewport ? { viewport } : {}) }); const page = await ctx.newPage(); await page.clock.install(); return { ctx, page }; };
@@ -37,7 +37,7 @@ test('enfant: « abc » et « 15,5€ » refusés avant envoi; « 15,5 » et « 
 
   const P = await mkPage(browser);
   await parentLogin(P.page, f);
-  await tab(P.page, 'Notes');
+  await tab(P.page, 'À valider');
   await expect(P.page.locator('#main')).toContainText('À valider (2)');
   await expect(P.page.locator('input[id^="grade-note-"]').nth(0)).toHaveValue('15,5');
   await expect(P.page.locator('input[id^="grade-note-"]').nth(1)).toHaveValue('TB');
@@ -47,7 +47,7 @@ test('enfant: « abc » et « 15,5€ » refusés avant envoi; « 15,5 » et « 
 test('parent: correction invalide refusée, puis « 15,5 » corrigé en « 16 » et approuvé (soumise: 15,5), or crédité', async ({ page, request }) => {
   const f = await newFamily(request, fam => { fam.gradeRequests = [pendingGrade('15,5')]; });
   await parentLogin(page, f);
-  await tab(page, 'Notes');
+  await tab(page, 'À valider');
   await page.locator('#grade-note-g1').fill('xx');
   await page.getByRole('button', { name: 'Approuver' }).click();
   await settle(page);
@@ -74,7 +74,7 @@ test('parent: « TB » passé de 18 à 10 dans l\'éditeur → la moyenne des st
   await tab(page, 'Statistiques');
   await expect(avgOf(page)).toHaveText('18');
 
-  await tab(page, 'Famille');
+  await settings(page, 'Barème des appréciations');
   await expect(page.locator('.scale-row')).toHaveCount(3);                  // tableau par défaut
   await scaleRow(page, 'tb').locator('input.scale-value').fill('10');
   await page.getByRole('button', { name: 'Enregistrer les appréciations' }).click();
@@ -88,7 +88,7 @@ test('parent: « TB » passé de 18 à 10 dans l\'éditeur → la moyenne des st
 test('parent: ajout de « insuffisant » = 6, valeur invalide refusée, rétablir les défauts; l\'enfant soumet « insuffisant »', async ({ browser, page, request }) => {
   const f = await newFamily(request);
   await parentLogin(page, f);
-  await tab(page, 'Famille');
+  await settings(page, 'Barème des appréciations');
   await page.getByRole('button', { name: '+ Ajouter une appréciation' }).click();
   await expect(page.locator('.scale-row')).toHaveCount(4);   // la ligne n'apparaît qu'après l'enregistrement (réseau lent: sinon on remplit l'ancienne dernière ligne)
   const last = page.locator('.scale-row').last();
@@ -139,10 +139,10 @@ test('375 px: notes (enfant, parent) et éditeur d\'appréciations sans déborde
   };
   const P = await mkPage(browser, vp);
   await parentLogin(P.page, f);
-  await tab(P.page, 'Notes');
+  await tab(P.page, 'À valider');
   await expect(P.page.locator('#grade-note-g1')).toBeVisible();
   await check(P.page, 'notes parent');
-  await tab(P.page, 'Famille');
+  await settings(P.page, 'Barème des appréciations');
   await expect(P.page.locator('.scale-row').first()).toBeVisible();
   await check(P.page, 'famille');
   const C = await mkPage(browser, vp);

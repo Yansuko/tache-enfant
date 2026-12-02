@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { test, expect, settle, newFamily, instrument, tab, api } from './helpers.js';
+import { test, expect, settings, settle, newFamily, instrument, tab, api } from './helpers.js';
 
 // Tâche 5 i18n: support droite-à-gauche. Une fausse langue `ar-test` (dir rtl) est ajoutée au registre AVANT le
 // chargement de l'app (comme le ferait une vraie langue: entrée LOCALES + I18n.register), le reste retombe en fr.
@@ -95,16 +95,19 @@ test('ar-test: mise en page inversée (topbar, navigation, tableaux), aucun styl
   expect(rtl.title).toBeGreaterThan(rtl.logout);
   expect(ltr.firstNav).toBeLessThan(ltr.lastNav);
   expect(rtl.firstNav).toBeGreaterThan(rtl.lastNav);
-  await expect(page.locator('nav button').first()).toContainText('المهام');
+  await expect(page.locator('nav button[data-tab="taches"]')).toContainText('المهام');
 
   for (const width of [375, 320]) {
     await page.setViewportSize({ width, height: 812 });
-    for (const name of ['المهام', 'Notes', 'Boutique', 'Statistiques', 'Enfants', 'Famille']) {
-      await tab(page, name);
+    for (const name of ['À valider', 'المهام', 'Boutique', 'Statistiques', 'Réglages', 'Apparence', 'Notifications', 'Compte', 'Famille', 'Enfants', 'Barème']) {
+      if (['À valider', 'المهام', 'Boutique', 'Statistiques'].includes(name)) await tab(page, name);
+      else await settings(page, name === 'Réglages' ? undefined : name);
       if (name === 'Statistiques') await page.locator('[data-xs-tab="rewards"]').click();
       expect(await noOverflow(page), `débordement ${name} à ${width}px`).toBe(true);
       expect(await physicalInline(page), `styles physiques sur ${name}`).toEqual([]);
     }
+    const back = page.locator('[data-action="settings-back"] .rtl-flip');   // flèche « retour » inversée
+    expect(await back.evaluate(e => getComputedStyle(e).transform)).toMatch(/^matrix\(-1/);
   }
   // Statistiques: en-têtes de tableau alignés au début de ligne (à droite en rtl)
   await tab(page, 'Statistiques');

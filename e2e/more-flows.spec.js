@@ -25,7 +25,7 @@ test('l\'enfant décoche sa quête avant validation: la demande disparaît chez 
   await check.click(); await settle(C.page);
   await parentLogin(P.page, f);
   await tab(P.page, 'Quêtes');
-  await expect(P.page.getByRole('button', { name: 'Valider' })).toHaveCount(0);
+  await expect(P.page.getByRole('button', { name: 'Valider', exact: true })).toHaveCount(0);
   expect((await me(request, f)).taskRequests.filter(r => r.status === 'pending')).toEqual([]);
   await C.ctx.close(); await P.ctx.close();
 });
@@ -68,7 +68,7 @@ test('montée de niveau: la validation d\'une quête qui change de niveau ajoute
   });
   await parentLogin(page, f);
   await tab(page, 'Quêtes');
-  await page.getByRole('button', { name: 'Valider' }).click();
+  await page.getByRole('button', { name: 'Valider', exact: true }).click();
   await settle(page);
   const e = emma(await me(request, f));
   expect([e.xp, e.gold]).toEqual([105, 155]);          // +10 xp (niveau 1 → 2), +5 or, +50 or de bonus de niveau

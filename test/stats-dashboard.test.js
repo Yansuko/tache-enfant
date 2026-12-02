@@ -6,6 +6,7 @@ import '../public/grades.js';   // globalThis.Grades, utilisé par on20()
 import '../public/i18n.js';     // globalThis.I18n + dictionnaires (scripts externes non chargés par jsdom)
 import '../public/locales/fr.js';
 import '../public/locales/en.js';
+import '../public/ux.js';       // globalThis.Ux (onglets, pastille)
 
 const HTML = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
 const EMMA = 'child-emma', LUCAS = 'child-lucas';
@@ -109,7 +110,7 @@ beforeEach(async () => {
   vc.on('jsdomError', e => errors.push(String(e.stack || e)));
   dom = new JSDOM(HTML, {
     url: 'http://localhost/', runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: vc,
-    beforeParse(win) { win.fetch = fetchMock; win.Chart = function () {}; win.Grades = globalThis.Grades; win.I18n = globalThis.I18n; win.localStorage.setItem('dk-lang', 'fr'); },
+    beforeParse(win) { win.fetch = fetchMock; win.Chart = function () {}; win.Grades = globalThis.Grades; win.I18n = globalThis.I18n; win.Ux = globalThis.Ux; win.localStorage.setItem('dk-lang', 'fr'); },
   });
   w = dom.window;
   await flush();

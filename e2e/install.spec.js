@@ -1,4 +1,4 @@
-import { test, expect, newFamily, parentLogin, tab } from './helpers.js';
+import { test, expect, settings, newFamily, parentLogin, tab } from './helpers.js';
 
 const btn = (page) => page.locator('[data-action="install-app"]');
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
@@ -32,7 +32,7 @@ test('Chrome: beforeinstallprompt affiche le bouton, un clic ouvre la fenêtre d
   await page.getByPlaceholder('••••••').fill(g.password);
   await page.getByRole('button', { name: 'Se connecter' }).click();
   await expect(page.locator('.topbar')).toContainText('Fam');
-  await tab(page, 'Famille');
+  await settings(page, 'Notifications');
   await expect(btn(page)).toBeVisible();
 });
 

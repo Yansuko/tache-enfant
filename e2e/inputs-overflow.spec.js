@@ -1,4 +1,4 @@
-import { test, expect, newFamily, parentLogin, childLogin, tab, settle, instrument, task } from './helpers.js';
+import { test, expect, settings, newFamily, parentLogin, childLogin, tab, settle, instrument, task } from './helpers.js';
 import { inputsAudit as audit, SIMS } from './audits.js';
 
 const T0 = Date.now();
@@ -48,7 +48,7 @@ for (const [width, height] of [[375, 812], [320, 568]]) for (const sim of Object
     await tab(page, 'Quêtes');
     await expect(page.locator('#rem-time')).toBeVisible();
     await check(page, 'parent Quêtes');
-    await tab(page, 'Notes');
+    await tab(page, 'À valider');
     await page.locator('.grade-approved [data-action="edit-grade"]').click();
     await expect(page.locator('#grade-edit-e1')).toBeVisible();
     await check(page, 'parent Notes');
@@ -56,10 +56,13 @@ for (const [width, height] of [[375, 812], [320, 568]]) for (const sim of Object
     await check(page, 'parent Boutique');
     await tab(page, 'Statistiques');
     await check(page, 'parent Statistiques');
-    await tab(page, 'Enfants');
-    await check(page, 'parent Enfants');
-    await tab(page, 'Famille');
-    await check(page, 'parent Famille');
+    await settings(page);
+    await check(page, 'parent Réglages');
+    for (const r of ['Apparence', 'Notifications', 'Compte', 'Famille', 'Enfants', 'Barème']) {
+      await settings(page, r);
+      await check(page, `parent Réglages > ${r}`);
+    }
+    await settings(page, 'Apparence');
     await page.screenshot({ path: `test-results/inputs-famille-${width}-${sim.replace(' ', '-')}.png`, fullPage: true });
     await tab(page, 'Quêtes');
     await page.locator('.card', { has: page.locator('#rem-time') }).screenshot({ path: `test-results/inputs-rappel-${width}-${sim.replace(' ', '-')}.png` });

@@ -20,7 +20,7 @@ const chip = (page, name) => page.locator('.grade-chips [data-action="grade-filt
 test('sections par enfant dans l\'ordre de la famille, moyennes, approuvées récentes d\'abord', async ({ page, request }) => {
   const f = await newFamily(request, mixed);
   await parentLogin(page, f);
-  await tab(page, 'Notes');
+  await tab(page, 'À valider');
   await expect(page.locator('.grade-section .grade-head .grade-name')).toHaveText(['Emma', 'Lucas']);
   const E = section(page, 'Emma'), L = section(page, 'Lucas');
   await expect(E.locator('.grade-head')).toContainText('16,3/20');      // (15,5 + 17) / 2 = 16,25
@@ -41,7 +41,7 @@ test('sections par enfant dans l\'ordre de la famille, moyennes, approuvées ré
 test('filtres enfant et matière: état client conservé après une synchro, saisie en cours préservée', async ({ page, request }) => {
   const f = await newFamily(request, mixed);
   await parentLogin(page, f);
-  await tab(page, 'Notes');
+  await tab(page, 'À valider');
   await chip(page, 'Lucas').click();
   await settle(page);
   await expect(page.locator('.grade-section')).toHaveCount(1);
@@ -67,7 +67,7 @@ test('filtres enfant et matière: état client conservé après une synchro, sai
 test('approuver depuis la section d\'un enfant (note corrigée, or crédité), refuser → « Refusées »', async ({ page, request }) => {
   const f = await newFamily(request, mixed);
   await parentLogin(page, f);
-  await tab(page, 'Notes');
+  await tab(page, 'À valider');
   const L = section(page, 'Lucas');
   await L.locator('#grade-note-l2').fill('16');
   await L.locator('#grade-gold-l2').fill('9');
@@ -95,7 +95,7 @@ test('approuver depuis la section d\'un enfant (note corrigée, or crédité), r
 test('un seul enfant: pas de pastilles', async ({ page, request }) => {
   const f = await newFamily(request, fam => { fam.children = fam.children.slice(0, 1); fam.gradeRequests = [gr('e1', 'Emma', 'Maths', '15', 'pending')]; });
   await parentLogin(page, f);
-  await tab(page, 'Notes');
+  await tab(page, 'À valider');
   await expect(page.locator('.grade-section')).toHaveCount(1);
   await expect(page.locator('.grade-chips')).toHaveCount(0);
   await expect(page.locator('#grade-subject-filter')).toBeVisible();
@@ -108,7 +108,7 @@ test('375 px: sections lisibles sans débordement horizontal, champs ≥ 16 px',
   const page = await ctx.newPage();
   await page.clock.install();
   await parentLogin(page, f);
-  await tab(page, 'Notes');
+  await tab(page, 'À valider');
   await expect(page.locator('#grade-note-e9')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   const small = await page.evaluate(() => [...document.querySelectorAll('#main input, #main select')]
@@ -121,7 +121,7 @@ test('375 px: sections lisibles sans débordement horizontal, champs ≥ 16 px',
 test('une ancienne note sans identifiant n\'affiche pas de boutons muets', async ({ page, request }) => {
   const f = await newFamily(request, fam => { fam.gradeRequests = [{ child: fam.children[0].name, subject: 'Dessin', grade: '14', gold: 5, status: 'pending', submittedAt: Date.now() }]; });
   await parentLogin(page, f);
-  await tab(page, 'Notes');
+  await tab(page, 'À valider');
   await page.evaluate(() => { state.gradeRequests.forEach(g => { delete g.id; }); render(); });
   await expect(page.locator('[data-action="approve-grade"]')).toHaveCount(0);
   await expect(page.locator('#main')).toContainText('Synchronisation en cours');

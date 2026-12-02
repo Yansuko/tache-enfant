@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { test, expect, newFamily, tab, settle, instrument, task, DAY } from './helpers.js';
+import { test, expect, settings, newFamily, tab, settle, instrument, task, DAY } from './helpers.js';
 import { contrastAudit, inputsAudit, SIMS } from './audits.js';
 
 // Tâche 6 i18n: garde-fou final. Navigateur `en-GB`, famille créée en anglais, données anglaises: TOUS les écrans parent
@@ -143,7 +143,7 @@ for (const [label, scheme] of [['light', 'light'], ['dark', 'dark']]) {
     await page.locator('[data-action="remind-task"]').first().click();
     await expect(page.locator('#flash')).toBeVisible();
     await check(page, 'parent-quests-flash', { only: '#flash' });
-    await tab(page, 'Grades');
+    await tab(page, 'To review');
     await page.locator('#grade-note-p1').fill('abc');
     await page.locator('[data-action="approve-grade"]').click();
     await settle(page);
@@ -168,17 +168,24 @@ for (const [label, scheme] of [['light', 'light'], ['dark', 'dark']]) {
       await expect(page.locator('#xs-stats .xs-boxes')).toBeVisible();
       await check(page, `parent-stats-${id}`, { at: '#xs-stats' });
     }
-    await tab(page, 'Children');
+    await settings(page, 'Children');
     await page.locator('[data-action="ap-child"]').first().click();
     await check(page, 'parent-children');
     await page.locator('[data-action="add-child"]').click();
     await page.locator('[data-action="del-child"]').first().click();
     await page.locator('[data-action="reset-child-pin"]').first().click();
-    await tab(page, 'Family');
-    await check(page, 'parent-family');
+    await settings(page);
+    await check(page, 'parent-settings');
+    await settings(page, 'Appearance');
     await check(page, 'parent-family-appearance', { at: '#ap-self' });
+    await settings(page, 'Notifications');
+    await check(page, 'parent-settings-notifications');
+    await settings(page, 'Grading scale');
     await check(page, 'parent-family-ratings', { at: '[data-action="reset-scale"]' });
+    await settings(page, 'Account');
     await check(page, 'parent-family-security', { at: '#change-password-new' });
+    await settings(page, 'Family');
+    await check(page, 'parent-family');
     await page.locator('[data-action="add-family"]').click();
     await page.locator('#invite-email').fill('grandma@example.com');
     await page.locator('[data-action="invite-adult"]').click();

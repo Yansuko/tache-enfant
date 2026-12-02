@@ -125,7 +125,7 @@ test('en-GB: 21e événement refusé avec un message anglais', async ({ browser,
 test('en-GB: écran parent Notes (filtres, à valider, correction, approuvées, refusées) sans français, pluriels', async ({ browser, request }) => {
   const f = await englishFamily(request);
   const { ctx, page, errors, dialogs } = await englishParent(browser, f);
-  await tab(page, 'Grades');
+  await tab(page, 'To review');
   const emmaSec = page.locator('.grade-section', { hasText: 'Emma' });
   const lucasSec = page.locator('.grade-section', { hasText: 'Lucas' });
   await expect(emmaSec.locator('.grade-head')).toContainText('2 grades');
@@ -200,7 +200,7 @@ test('fr: Quêtes, Notes et Boutique parent inchangés', async ({ browser, reque
     '🎉 Événements', 'XP ×2 · Or ×1,5', 'aucun bonus', 'Tous les enfants', 'Modèles réutilisables', 'Assigner à Emma', 'À tous', '+ Nouveau modèle'])
     await expect(page.locator('#main')).toContainText(s);
   await expect(page.locator('#new-task-freq option')).toHaveText(['Tâche unique 🎯', 'Quotidienne 📅', 'Hebdomadaire 📆', 'Mensuelle 🗓️']);
-  await tab(page, 'Notes');
+  await tab(page, 'À valider');
   await expect(page.locator('.grade-section', { hasText: 'Emma' }).locator('.grade-head')).toContainText('Moyenne 17/20 · 2 notes · 1 à valider');
   await expect(page.locator('.grade-section', { hasText: 'Lucas' }).locator('.grade-head')).toContainText('Moyenne 12/20 · 1 note');
   for (const s of ['Tous', 'Toutes les matières', 'À valider (1)', 'Approuvées ✅ (2)', '(soumise: 15/20)', '✏️ Modifier', 'Refusées (1)', 'Or à attribuer:'])

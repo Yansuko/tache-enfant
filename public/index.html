@@ -39,9 +39,21 @@
   }
   .bottom-nav button.active { color: var(--color-accent-700); }
   .bottom-nav button .ico { font-size: 19px; }
-  /* 6 onglets parent sur 375 px: largeur partagée */
+  /* 5 onglets parent dès 320 px: largeur partagée, libellé réduit plutôt que tronqué */
   .bottom-nav { padding-inline: 4px; }
   .bottom-nav button { flex: 1 1 0; min-width: 0; padding-inline: 2px; }
+  .bottom-nav button > span:last-child { max-width: 100%; white-space: nowrap; }
+  @media (max-width: 359px) { .bottom-nav button { font-size: 10px; letter-spacing: -0.02em; } }
+  .bottom-nav .ico { position: relative; }
+  .nav-badge {
+    position: absolute; top: -5px; inset-inline-start: 60%; min-width: 18px; padding: 0 5px; border-radius: 999px;
+    background: var(--color-accent); color: var(--color-on-accent); font: 700 11px/18px var(--font-body); text-align: center;
+  }
+  .settings-item {
+    flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; width: 100%;
+    padding: 14px 16px; cursor: pointer; font: inherit; font-size: 16px; color: var(--color-text); text-align: start;
+  }
+  .settings-item:focus-visible, .bottom-nav button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
   .deck { display: grid; grid-template-columns: 1fr; gap: 10px; }
 
   /* ── Tablette : cadre plus large, listes de cartes sur 2 colonnes ── */
@@ -125,6 +137,7 @@
 </style>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="/rollover.js"></script>
+<script src="/ux.js"></script>
 <script src="/proposals.js"></script>
 <script src="/events.js"></script>
 <script src="/shop.js"></script>
@@ -1461,7 +1474,6 @@ function screenEnfants() {
   const children = (state && state.children) ? state.children : [];
   console.log('[SCREEN-ENFANTS] state:', state?.name, 'children:', children.length, 'state.children type:', typeof state?.children);
   return `
-  <div style="padding:22px 20px 4px"><h2 style="margin:0;font-size:22px">${esc(t('ui.children.title'))}</h2></div>
   <div class="deck deck-2" style="padding:14px 20px">
     ${children.length ? children.map((c, i) => `
     <div class="card elev-sm" style="gap:10px;padding:12px">
@@ -1685,19 +1697,42 @@ function scaleBlock() {
     </div>
   </div>`;
 }
-function screenFamille() {
-  if (state) normalizeFamilyData(state);
-  const owner = state.owner === me.email;
-  return `
-  <div style="padding:22px 20px 4px">
-    <h2 style="margin:0;font-size:22px">${esc(t('ui.family.title'))}</h2>
-    <p class="text-muted" style="font-size:13px;margin:4px 0 0">${esc(t('ui.family.connected', { name: me.name, email: me.email }))}</p>
-  </div>
+// ── Réglages: liste de rubriques, une page par rubrique (blocs de l'ancien écran Famille et de l'ancien onglet Enfants) ──
+let settingsSection = '';   // rubrique ouverte ('' = liste): état client, conservé au re-rendu et à la synchro
+const kicker = key => `<div style="padding:18px 20px 4px" class="kicker">${esc(t(key, { family: state.name }))}</div>`;
+const SETTINGS = [   // [id, clé du titre, contenu]
+  ['appearance', 'ui.settings.appearance', () => `
+  <div style="padding:10px 20px 0"><div class="card elev-sm">${appearanceBlock()}</div></div>`],
+  ['notifications', 'ui.settings.notifications', () => `
   <div style="padding:10px 20px 0">${pushStatusCard()}</div>
   ${installCard() ? `<div style="padding:10px 20px 0">${installCard()}</div>` : ''}
-  <div style="padding:14px 20px 4px" class="kicker">${esc(t('ui.family.appearance'))}</div>
-  <div style="padding:0 20px"><div class="card elev-sm">${appearanceBlock()}</div></div>
-  <div style="padding:14px 20px 4px" class="kicker">${esc(t('ui.family.families'))}</div>
+  <div style="padding:10px 20px 0;display:flex;flex-direction:column;gap:8px">
+    <div class="card elev-sm" style="gap:8px">
+      <div style="display:flex;align-items:center;gap:10px">
+        <input type="checkbox" id="email-notif-enabled" ${state.emailNotifications ? 'checked' : ''} style="width:18px;height:18px;cursor:pointer">
+        <label for="email-notif-enabled" style="margin:0;cursor:pointer;flex:1">
+          <div class="card-title" style="font-size:14px;margin:0">${esc(t('ui.family.emailNotif'))}</div>
+          <p class="text-muted" style="font-size:11px;margin:4px 0 0">${esc(t('ui.family.emailNotifHelp'))}</p>
+        </label>
+      </div>
+    </div>
+  </div>`],
+  ['account', 'ui.settings.account', () => `
+  <p class="text-muted" style="font-size:13px;margin:4px 20px 0;overflow-wrap:anywhere">${esc(t('ui.family.connected', { name: me.name, email: me.email }))}</p>
+  ${kicker('ui.family.security')}
+  <div style="padding:0 20px;display:flex;flex-direction:column;gap:8px">
+    <div class="card elev-sm" style="gap:8px">
+      <div class="card-title" style="font-size:14px">${esc(t('ui.family.changePassword'))}</div>
+      <div class="field" style="margin:0"><label>${esc(t('ui.family.newPassword'))}</label><input class="input" id="change-password-new" type="password" placeholder="••••••"></div>
+      <div class="field" style="margin:0"><label>${esc(t('ui.family.confirmPassword'))}</label><input class="input" id="change-password-confirm" type="password" placeholder="••••••"></div>
+      <button class="btn btn-primary btn-block" data-action="change-password">${esc(t('ui.family.updatePassword'))}</button>
+    </div>
+  </div>
+  <div style="padding:20px 20px 0"><button class="btn btn-secondary btn-block" data-action="logout">${esc(t('ui.auth.logout'))}</button></div>`],
+  ['family', 'ui.settings.family', () => {
+    const owner = state.owner === me.email;
+    return `
+  ${kicker('ui.family.families')}
   <div style="padding:0 20px;display:flex;flex-direction:column;gap:8px">
     ${families.map(f => `
     <div class="card elev-sm" style="flex-direction:row;align-items:center;gap:10px;padding:12px${f.id === state.id ? ';outline:2px solid var(--color-accent)' : ''}">
@@ -1713,7 +1748,7 @@ function screenFamille() {
       <button class="btn btn-secondary btn-block" data-action="add-family">${esc(t('ui.family.createButton'))}</button>
     </div>
   </div>
-  <div style="padding:18px 20px 4px" class="kicker">${esc(t('ui.family.adults', { family: state.name }))}</div>
+  ${kicker('ui.family.adults')}
   <div style="padding:0 20px;display:flex;flex-direction:column;gap:8px">
     ${state.members.map(m => `
     <div style="display:flex;align-items:center;justify-content:space-between;font-size:14px">
@@ -1727,30 +1762,26 @@ function screenFamille() {
       <button class="btn btn-primary btn-block" data-action="invite-adult">${esc(t('ui.family.invite'))}</button>
       <p class="text-muted" style="font-size:11px;margin:0">${esc(t('ui.family.inviteHelp'))}</p>
     </div>` : `<p class="text-muted" style="font-size:12px">${esc(t('ui.family.ownerOnly'))}</p>`}
+  </div>`;
+  }],
+  ['children', 'ui.settings.children', screenEnfants],
+  ['scale', 'ui.settings.scale', scaleBlock],
+];
+function screenReglages() {
+  if (state) normalizeFamilyData(state);
+  const page = SETTINGS.find(([id]) => id === settingsSection);
+  if (!page) return `
+  <div style="padding:22px 20px 4px"><h2 style="margin:0;font-size:22px">${esc(t('ui.settings.title'))}</h2></div>
+  <div style="padding:14px 20px 24px;display:flex;flex-direction:column;gap:8px">
+    ${SETTINGS.map(([id, key]) => `<button class="card elev-sm settings-item" data-action="settings-open" data-section="${id}"><span>${esc(t(key))}</span><span class="rtl-flip" aria-hidden="true">›</span></button>`).join('')}
+  </div>`;
+  return `
+  <div style="padding:16px 20px 4px;display:flex;align-items:center;gap:8px">
+    <button class="btn btn-icon btn-ghost" style="font-size:20px" data-action="settings-back" aria-label="${esc(t('ui.settings.back'))}"><span class="rtl-flip" aria-hidden="true">←</span></button>
+    <h2 style="margin:0;font-size:22px;overflow-wrap:anywhere">${esc(t(page[1]))}</h2>
   </div>
-  <div style="padding:18px 20px 4px" class="kicker">${esc(t('ui.family.notifications'))}</div>
-  <div style="padding:0 20px;display:flex;flex-direction:column;gap:8px">
-    <div class="card elev-sm" style="gap:8px">
-      <div style="display:flex;align-items:center;gap:10px">
-        <input type="checkbox" id="email-notif-enabled" ${state.emailNotifications ? 'checked' : ''} style="width:18px;height:18px;cursor:pointer">
-        <label for="email-notif-enabled" style="margin:0;cursor:pointer;flex:1">
-          <div class="card-title" style="font-size:14px;margin:0">${esc(t('ui.family.emailNotif'))}</div>
-          <p class="text-muted" style="font-size:11px;margin:4px 0 0">${esc(t('ui.family.emailNotifHelp'))}</p>
-        </label>
-      </div>
-    </div>
-  </div>
-  ${scaleBlock()}
-  <div style="padding:18px 20px 4px" class="kicker">${esc(t('ui.family.security'))}</div>
-  <div style="padding:0 20px;display:flex;flex-direction:column;gap:8px">
-    <div class="card elev-sm" style="gap:8px">
-      <div class="card-title" style="font-size:14px">${esc(t('ui.family.changePassword'))}</div>
-      <div class="field" style="margin:0"><label>${esc(t('ui.family.newPassword'))}</label><input class="input" id="change-password-new" type="password" placeholder="••••••"></div>
-      <div class="field" style="margin:0"><label>${esc(t('ui.family.confirmPassword'))}</label><input class="input" id="change-password-confirm" type="password" placeholder="••••••"></div>
-      <button class="btn btn-primary btn-block" data-action="change-password">${esc(t('ui.family.updatePassword'))}</button>
-    </div>
-  </div>
-  <div style="padding:20px 20px 28px"><button class="btn btn-secondary btn-block" data-action="logout">${esc(t('ui.auth.logout'))}</button></div>`;
+  ${page[2]()}
+  <div style="height:28px"></div>`;
 }
 
 
@@ -2195,9 +2226,16 @@ document.body.addEventListener('change', e => {
 
 const TABS = {   // [id, icône, clé du libellé]
   enfant: [['accueil', '⚔️', 'ui.nav.quests'], ['notes', '📘', 'ui.nav.grades'], ['recompenses', '🛒', 'ui.nav.shop']],
-  parent: [['taches', '⚔️', 'ui.nav.quests'], ['grades', '📘', 'ui.nav.grades'], ['sanctions', '🛒', 'ui.nav.shop'], ['stats', '📊', 'ui.nav.stats'], ['enfants', '🧒', 'ui.nav.children'], ['famille', '👪', 'ui.nav.family']],
+  parent: [['inbox', '📥', 'ui.nav.inbox'], ['taches', '⚔️', 'ui.nav.quests'], ['sanctions', '🛒', 'ui.nav.shop'], ['stats', '📊', 'ui.nav.stats'], ['reglages', '⚙️', 'ui.nav.settings']],
 };
-const SCREENS = { accueil: screenAccueil, notes: screenNotes, recompenses: screenRecompenses, taches: screenTaches, grades: screenGrades, sanctions: screenSanctions, stats: screenStats, enfants: screenEnfants, famille: screenFamille };
+// ponytail: « À valider » affiche l'écran Notes en attendant la tâche 2 (inbox complète)
+const SCREENS = { accueil: screenAccueil, notes: screenNotes, recompenses: screenRecompenses, inbox: screenGrades, taches: screenTaches, sanctions: screenSanctions, stats: screenStats, reglages: screenReglages };
+const navHtml = () => TABS[state.role].map(([id, ico, label]) => {
+  const n = id === 'inbox' ? Ux.pendingCount(state) : 0;
+  return `<button class="${id === state.tab ? 'active' : ''}" data-action="nav" data-tab="${id}"${id === state.tab ? ' aria-current="page"' : ''}><span class="ico">${ico}${n ? `<span class="nav-badge">${n}</span>` : ''}</span><span>${esc(t(label))}</span></button>`;
+}).join('');
+// lien ?tab= (raccourci du manifest, ancien favori): appliqué au premier rendu d'un écran connecté
+let urlTab = new URLSearchParams(location.search).get('tab');
 
 function hideSelect() { document.getElementById('child-select').style.display = 'none'; }
 function setNav(html) {
@@ -2228,8 +2266,9 @@ function render() {
   if (state.role === 'parent' && !parentUnlocked) { hideSelect(); return renderUnlock(); }
 
   state.activeChild = Math.max(0, Math.min(state.activeChild, state.children.length - 1));
-  if (!TABS[state.role].some(t => t[0] === state.tab)) state.tab = TABS[state.role][0][0];
-  if (state.role === 'parent' && !state.children.length && !['enfants', 'famille'].includes(state.tab)) state.tab = 'enfants';
+  if (urlTab) { state.tab = urlTab; urlTab = null; history.replaceState(null, '', location.pathname); }
+  state.tab = Ux.migrateTab(state.tab, state.role);   // anciens onglets (grades, enfants, famille…) redirigés
+  if (state.role === 'parent' && !state.children.length && state.tab !== 'reglages') { state.tab = 'reglages'; settingsSection = 'children'; }
   const sel = document.getElementById('child-select');
   sel.style.display = state.role === 'enfant' && state.children.length ? '' : 'none';
   sel.innerHTML = state.children.map((c, i) => `<option value="${i}"${i === state.activeChild ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
@@ -2253,8 +2292,7 @@ function render() {
   }
   if (state.tab === 'stats') {
     document.getElementById('main').innerHTML = screenStats();
-    setNav(TABS[state.role].map(([id, ico, label]) =>
-      `<button class="${id === state.tab ? 'active' : ''}" data-action="nav" data-tab="${id}"><span class="ico">${ico}</span><span>${esc(t(label))}</span></button>`).join(''));
+    setNav(navHtml());
     loadXsStats();
     const childId = state.children[statsChildIndex]?.id;
     console.log('[SCREEN-STATS] Calling getTaskStats - childId:', childId, 'period:', statsPeriod, 'children:', state.children?.map(c => ({ name: c.name, id: c.id })));
@@ -2272,9 +2310,8 @@ function render() {
     });
   } else {
     document.getElementById('main').innerHTML = SCREENS[state.tab]();
-    if (state.tab === 'enfants') loadQuickStats();
-    setNav(TABS[state.role].map(([id, ico, label]) =>
-      `<button class="${id === state.tab ? 'active' : ''}" data-action="nav" data-tab="${id}"><span class="ico">${ico}</span><span>${esc(t(label))}</span></button>`).join(''));
+    if (state.tab === 'reglages' && settingsSection === 'children') loadQuickStats();
+    setNav(navHtml());
   }
 }
 
@@ -2346,7 +2383,12 @@ function settleDuplicates(req) {
   for (const r of state.taskRequests || []) if (r !== req && r.status === 'pending' && r.child === req.child && r.taskIndex === req.taskIndex && r.taskName === req.taskName) r.status = 'cancelled';
 }
 const ACTIONS = {
-  nav: el => { state.tab = el.dataset.tab; },
+  nav: el => {
+    if (state.tab === 'reglages' && el.dataset.tab === 'reglages') settingsSection = '';   // onglet actif touché: retour à la liste
+    state.tab = el.dataset.tab;
+  },
+  'settings-open': el => { settingsSection = el.dataset.section; },
+  'settings-back': () => { settingsSection = ''; },
   'toggle-task': async (el) => {
     const toggleId = Math.random().toString(36).substring(7);
     const toggleTime = new Date().toISOString();
@@ -3062,7 +3104,7 @@ const ACTIONS = {
     }
   },
 };
-const SERVER_ACTIONS = new Set(['ap-mode', 'ap-accent', 'ap-toggle', 'ap-child', 'ap-paris', 'ap-locate', 'login', 'signup', 'unlockParent', 'auth-toggle', 'logout', 'switch-family', 'add-family', 'delete-family', 'invite-adult', 'remove-adult', 'set-auth', 'unlock-child', 'unlock-child-direct', 'submit-pin', 'cancel-pin', 'show-reset-password', 'reset-password-step1', 'reset-password-step2', 'set-stats-select-child', 'set-stats-period', 'toggle-task', 'remind-task', 'enable-push', 'install-app', 'approve-task', 'reject-task', 'approve', 'refuse', 'change-password']);
+const SERVER_ACTIONS = new Set(['ap-mode', 'ap-accent', 'ap-toggle', 'ap-child', 'ap-paris', 'ap-locate', 'login', 'signup', 'unlockParent', 'auth-toggle', 'logout', 'switch-family', 'add-family', 'delete-family', 'invite-adult', 'remove-adult', 'set-auth', 'unlock-child', 'unlock-child-direct', 'submit-pin', 'cancel-pin', 'show-reset-password', 'reset-password-step1', 'reset-password-step2', 'set-stats-select-child', 'set-stats-period', 'toggle-task', 'remind-task', 'enable-push', 'install-app', 'approve-task', 'reject-task', 'approve', 'refuse', 'change-password', 'settings-open', 'settings-back']);
 
 function celebrate(text) {
   const stars = ['⭐', '🎉', '✨', '💫', '🌟'];

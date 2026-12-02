@@ -13,7 +13,7 @@ test('le parent corrige une note validée: erreur claire si invalide, puis « so
   await page.setViewportSize({ width: 375, height: 812 });
   const f = await newFamily(request, grades);
   await parentLogin(page, f);
-  await tab(page, 'Notes');
+  await tab(page, 'À valider');
   const head = page.locator('.grade-head', { hasText: 'Emma' });
   await expect(head).toContainText('16,3/20');                          // (15,5 + 17) / 2; « 15 sur 20 » illisible
   await expect(page.locator('#grade-note-p1')).toHaveValue('12');       // la note en attente garde son éditeur
@@ -50,7 +50,7 @@ test('le parent corrige une note validée: erreur claire si invalide, puis « so
 test('ancienne note au mauvais format: l\'éditeur s\'ouvre avec la valeur actuelle; Annuler; saisie préservée pendant la synchro', async ({ page, request }) => {
   const f = await newFamily(request, grades);
   await parentLogin(page, f);
-  await tab(page, 'Notes');
+  await tab(page, 'À valider');
   await card(page, 'old').getByRole('button', { name: /Modifier/ }).click();
   await settle(page);
   await expect(page.locator('#grade-edit-old')).toHaveValue('15 sur 20');

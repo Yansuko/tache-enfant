@@ -1,4 +1,4 @@
-import { test, expect, newFamily, parentLogin, childLogin, tab, settle, instrument } from './helpers.js';
+import { test, expect, settings, newFamily, parentLogin, childLogin, tab, settle, instrument } from './helpers.js';
 
 // Safari iOS zoome au focus d'un champ dont la police est < 16 px.
 const small = (page) => page.evaluate(() => [...document.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=hidden]), select, textarea')]
@@ -21,9 +21,13 @@ test('mobile: tous les champs de saisie font au moins 16 px', async ({ page, bro
   expect(await small(page), 'connexion enfant').toEqual([]);
 
   await parentLogin(page, f);
-  for (const t of ['Quêtes', 'Notes', 'Boutique', 'Statistiques', 'Enfants', 'Famille']) {
+  for (const t of ['À valider', 'Quêtes', 'Boutique', 'Statistiques']) {
     await tab(page, t);
     expect(await small(page), t).toEqual([]);
+  }
+  for (const r of ['Apparence', 'Notifications', 'Compte', 'Famille', 'Enfants', 'Barème']) {
+    await settings(page, r);
+    expect(await small(page), r).toEqual([]);
   }
   await page.reload();
   await expect(page.locator('#pu-pass')).toBeVisible();

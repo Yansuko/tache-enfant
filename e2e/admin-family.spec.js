@@ -1,4 +1,4 @@
-import { test, expect, newFamily, me, api, parentLogin, childLogin, tab, settle } from './helpers.js';
+import { test, expect, settings, newFamily, me, api, parentLogin, childLogin, tab, settle } from './helpers.js';
 
 test.beforeEach(async ({ page }) => { await page.clock.install(); });
 
@@ -19,7 +19,7 @@ test('page admin: mauvaise clé refusée, bonne clé accède au tableau de bord'
 test('ajouter un enfant depuis l\'application: il est enregistré et visible après synchro', async ({ page, request }) => {
   const f = await newFamily(request);
   await parentLogin(page, f);
-  await tab(page, 'Enfants');
+  await settings(page, 'Enfants');
   await page.locator('#new-child-name').fill('Zoé');
   await page.locator('[data-action="add-child"]').click();
   await settle(page);
@@ -29,14 +29,14 @@ test('ajouter un enfant depuis l\'application: il est enregistré et visible apr
 test('créer une seconde famille puis revenir à la première', async ({ page, request }) => {
   const f = await newFamily(request);
   await parentLogin(page, f);
-  await tab(page, 'Famille');
+  await settings(page, 'Famille');
   await page.locator('#new-fam-name').fill('Seconde maison');
   await page.locator('[data-action="add-family"]').click();
   await settle(page);
   await expect(page.locator('.topbar')).toContainText('Seconde maison');
   const fams = (await api(request, 'me', {}, f.token)).body.families;
   expect(fams.map(x => x.name)).toContain('Seconde maison');
-  await tab(page, 'Famille');
+  await settings(page, 'Famille');
   await page.locator(`[data-action="switch-family"][data-id="${f.family.id}"]`).click();
   await settle(page);
   await expect(page.locator('.topbar')).toContainText(f.familyName.slice(0, 3));
@@ -49,7 +49,7 @@ test('PIN: le parent le réinitialise, l\'enfant en crée un nouveau depuis l\'a
   await P.clock.install();
   P.on('dialog', d => d.accept());                                        // confirmation de la réinitialisation
   await parentLogin(P, f);
-  await tab(P, 'Enfants');
+  await settings(P, 'Enfants');
   await P.locator('[data-action="reset-child-pin"]').first().click();
   await settle(P);
   expect((await me(request, f)).children[0].pin ?? null).toBeNull();
