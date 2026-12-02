@@ -13,12 +13,26 @@
     return typeof id === 'string' && Object.hasOwn(TABS[r], id) ? TABS[r][id] : HOME[r];
   }
 
-  // ponytail: provisoire (tâche 2): tout élément « pending » des files de validation
-  function pendingCount(s) {
-    if (!s) return 0;
-    return ['taskRequests', 'gradeRequests', 'requests', 'proposals']
-      .reduce((n, k) => n + (Array.isArray(s[k]) ? s[k].filter(x => x && x.status === 'pending').length : 0), 0);
+  // file « À valider »: éléments en attente par type, plus ancien d'abord; i = index dans la file d'origine (data-i des actions)
+  const INBOX = [
+    ['tasks', 'taskRequests', () => true],
+    ['grades', 'gradeRequests', () => true],
+    ['purchases', 'requests', () => true],
+    ['questProposals', 'proposals', x => x.type === 'quest'],
+    ['rewardProposals', 'proposals', x => x.type !== 'quest'],
+  ];
+  // date d'envoi; une demande d'achat la porte dans son id (req_<ms>_…); inconnue: après les datées, ordre d'arrivée
+  const when = x => x.submittedAt ?? x.proposedAt ?? (+(/^req_(\d+)_/.exec(x.id) || [])[1] || Infinity);
+  function inboxGroups(s, child = '') {
+    return INBOX.map(([type, key, ok]) => ({
+      type,
+      items: (Array.isArray(s?.[key]) ? s[key] : [])
+        .map((item, i) => ({ item, i }))
+        .filter(({ item }) => item && item.status === 'pending' && ok(item) && (!child || item.child === child))
+        .sort((a, b) => (when(a.item) - when(b.item)) || 0),
+    }));
   }
+  const pendingCount = s => inboxGroups(s).reduce((n, g) => n + g.items.length, 0);
 
-  g.Ux = { migrateTab, pendingCount };
+  g.Ux = { migrateTab, pendingCount, inboxGroups };
 })(globalThis);

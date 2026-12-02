@@ -20,7 +20,7 @@ test('proposition de récompense de l\'enfant: le parent fixe prix et niveau, l\
   await expect(C.page.locator('#main')).toContainText('En attente');
 
   await parentLogin(P.page, f);
-  await tab(P.page, 'Boutique');
+  await tab(P.page, 'À valider');
   const proposal = P.page.locator('.card', { hasText: 'Aller à la piscine' }).filter({ hasText: 'propose' });
   await proposal.locator('input[class*="reward-cost-"]').fill('45');
   await proposal.locator('input[class*="reward-lvl-"]').fill('1');
@@ -44,7 +44,7 @@ test('proposition de quête de l\'enfant: le parent fixe XP et or, le modèle ap
   await settle(C.page);
 
   await parentLogin(P.page, f);
-  await tab(P.page, 'Boutique');
+  await tab(P.page, 'À valider');
   const proposal = P.page.locator('.card', { hasText: 'propose une quête' }).filter({ hasText: 'Laver la voiture' });
   await proposal.locator('input[class*="quest-xp-"]').fill('35');
   await proposal.locator('input[class*="quest-gold-"]').fill('12');
@@ -78,12 +78,13 @@ test('deux appareils parent: une validation faite sur l\'un apparaît sur l\'aut
   const f = await newFamily(request, fam => { fam.children[0].tasks = [task('Faire son lit', 10, 5, { done: true, completedAt: null }), task('Ranger', 20, 10)]; fam.taskRequests = [{ id: 'tr1', child: 'Emma', taskIndex: 0, taskName: 'Faire son lit', xp: 10, gold: 5, status: 'pending', submittedAt: Date.now() }]; });
   const [A, B] = await pair(browser);
   await parentLogin(A.page, f); await parentLogin(B.page, f);
-  await tab(A.page, 'Quêtes'); await tab(B.page, 'Quêtes');
+  await tab(A.page, 'À valider'); await tab(B.page, 'À valider');
   await A.page.getByRole('button', { name: 'Valider', exact: true }).click();
   await settle(A.page);
 
   await syncCycle(B.page);
   await expect(B.page.getByRole('button', { name: 'Valider', exact: true })).toHaveCount(0);
+  await tab(B.page, 'Quêtes');
   await expect(taskCard(B.page, 'Faire son lit').locator('[data-action="toggle-task"]')).toHaveClass(/done/);
   const e = emma(await me(request, f));
   expect([e.xp, e.gold]).toEqual([10, 105]);               // une seule fois, malgré la synchro de B
@@ -111,7 +112,7 @@ test('second parent invité: il voit la famille, valide, et le propriétaire le 
   await B.page.locator(`[data-action="switch-family"][data-id="${f.family.id}"]`).click();      // sa propre famille s'ouvre d'abord
   await settle(B.page);
   await expect(B.page.locator('.topbar')).toContainText(f.familyName.slice(0, 3));
-  await tab(B.page, 'Quêtes');
+  await tab(B.page, 'À valider');
   await B.page.getByRole('button', { name: 'Valider', exact: true }).click();
   await settle(B.page);
   expect(emma(await me(request, f)).xp).toBeGreaterThanOrEqual(10);

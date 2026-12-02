@@ -12,7 +12,7 @@ test('montants envoyés par un enfant (or, XP, prix) affichés échappés, jamai
     fam.taskRequests = [{ id: 'tr1', child: 'Emma', taskIndex: 0, taskName: 'Faire son lit', xp: XSS, gold: XSS, status: 'pending', submittedAt: Date.now() }];
   });
   await parentLogin(page, f);
-  for (const t of ['Quêtes', 'À valider', 'Boutique']) await tab(page, t);
+  for (const t of ['Quêtes', 'Boutique', 'Statistiques', 'À valider']) await tab(page, t);   // demandes affichées dans « À valider »
   await expect(page.locator('#main')).toContainText('onerror');                        // texte affiché tel quel
   const C = await browser.newContext({ baseURL: BASE }); const c = await C.newPage(); await c.clock.install();
   await childLogin(c, f);

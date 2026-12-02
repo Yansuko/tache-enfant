@@ -109,7 +109,7 @@ test('le parent refuse un achat: l\'or reste, l\'enfant voit « Refusée »', as
   await C.page.locator('.card', { hasText: 'Jeu vidéo' }).getByRole('button', { name: 'Acheter' }).click();
   await settle(C.page);
   await parentLogin(P.page, f);
-  await tab(P.page, 'Boutique');
+  await tab(P.page, 'À valider');
   await P.page.locator('[data-action="refuse"]').click();
   await settle(P.page);
   await syncCycle(C.page);
@@ -131,7 +131,7 @@ test('proposition refusée par le parent, ou retirée par l\'enfant: elle dispar
     await settle(C.page);
   }
   await parentLogin(P.page, f);
-  await tab(P.page, 'Boutique');
+  await tab(P.page, 'À valider');
   const pending = (name) => P.page.locator('.card', { hasText: name }).filter({ hasText: 'propose' });
   await expect(pending('Piscine')).toHaveCount(1);
   await expect(pending('Cinéma')).toHaveCount(1);
@@ -300,7 +300,7 @@ test('statistiques: une quête quotidienne validée plusieurs fois compte à cha
   await taskCard(C.page, 'Ranger sa chambre').locator('[data-action="toggle-task"]').click();     // l'enfant coche
   await settle(C.page);
   await parentLogin(P.page, f);
-  await tab(P.page, 'Quêtes');
+  await tab(P.page, 'À valider');
   await P.page.getByRole('button', { name: 'Valider', exact: true }).click();                                // le parent valide une 2e fois
   await settle(P.page);
 

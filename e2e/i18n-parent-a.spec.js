@@ -98,9 +98,11 @@ test('en-GB: écran parent Quêtes (en attente, modèles, rappels, événements)
   await expect(page.locator('[data-action="cancel-event"]')).toBeVisible();
   await noFrench(page, 'Quêtes parent (événement en cours de modification)');
 
-  // approbation de la tâche en attente
+  // approbation de la tâche en attente (onglet « To review »)
+  await tab(page, 'To review');
+  await noFrench(page, 'À valider parent');
   await page.locator('[data-action="approve-task"]').click();
-  await noFrench(page, 'Quêtes parent (après validation)');
+  await noFrench(page, 'À valider parent (après validation)');
   dialogsInEnglish(dialogs);
   expect(errors).toEqual([]);
   await ctx.close();
@@ -125,7 +127,7 @@ test('en-GB: 21e événement refusé avec un message anglais', async ({ browser,
 test('en-GB: écran parent Notes (filtres, à valider, correction, approuvées, refusées) sans français, pluriels', async ({ browser, request }) => {
   const f = await englishFamily(request);
   const { ctx, page, errors, dialogs } = await englishParent(browser, f);
-  await tab(page, 'To review');
+  await tab(page, 'Stats');                                   // historique des notes: Statistiques > Notes
   const emmaSec = page.locator('.grade-section', { hasText: 'Emma' });
   const lucasSec = page.locator('.grade-section', { hasText: 'Lucas' });
   await expect(emmaSec.locator('.grade-head')).toContainText('2 grades');
@@ -144,13 +146,17 @@ test('en-GB: écran parent Notes (filtres, à valider, correction, approuvées, 
   await page.locator('[data-action="cancel-grade-edit"]').click();
   await settle(page);
 
-  // correction refusée sur la carte « à valider »
+  // correction refusée sur la carte « à valider » (onglet « To review »)
+  await tab(page, 'To review');
   await page.locator('#grade-note-g2').fill('banana');
   await page.locator('[data-action="approve-grade"]').click();
   await expect(page.locator('.grade-error')).toBeVisible();
   await noFrench(page, 'Notes parent (note invalide)');
+  await page.locator('.inbox-chip', { hasText: 'Lucas' }).click();
+  await noFrench(page, 'À valider parent (filtre)');
 
   // filtre par enfant
+  await tab(page, 'Stats');
   await page.locator('[data-action="grade-filter"][data-child="Lucas"]').click();
   await noFrench(page, 'Notes parent (filtre)');
   dialogsInEnglish(dialogs);
@@ -161,8 +167,10 @@ test('en-GB: écran parent Notes (filtres, à valider, correction, approuvées, 
 test('en-GB: Boutique parent (demandes, propositions, articles, par enfant, sanctions) sans français', async ({ browser, request }) => {
   const f = await englishFamily(request);
   const { ctx, page, errors, dialogs } = await englishParent(browser, f);
-  await tab(page, 'Shop');
+  await tab(page, 'To review');                              // demandes et propositions: onglet « To review »
   await expect(page.locator('#main')).toContainText('Walk the dog');
+  await noFrench(page, 'À valider parent (demandes, propositions)');
+  await tab(page, 'Shop');
   await page.locator('.reward-row details summary').click();
   await noFrench(page, 'Boutique parent');
 
@@ -171,6 +179,7 @@ test('en-GB: Boutique parent (demandes, propositions, articles, par enfant, sanc
   await click('[data-action="save-reward-kids"]');
   await click('[data-action="add-reward"]');
   await click('[data-action="add-sanction-def"]');
+  await tab(page, 'To review');
   await page.locator('.quest-xp-1').fill('0');
   await click('[data-action="approve-quest-proposal"]');
   await page.locator('.reward-cost-0').fill('0');
@@ -179,6 +188,8 @@ test('en-GB: Boutique parent (demandes, propositions, articles, par enfant, sanc
   dialogsInEnglish(dialogs);
 
   await page.locator('[data-action="approve"]').click();
+  await settle(page);
+  await tab(page, 'Shop');
   await page.locator('[data-action="apply-sanction"]').click();
   await noFrench(page, 'Boutique parent (après actions)');
   expect(errors).toEqual([]);
@@ -196,18 +207,21 @@ test('fr: Quêtes, Notes et Boutique parent inchangés', async ({ browser, reque
   await page.getByRole('button', { name: 'Se connecter' }).click();
   await expect(page.locator('.topbar')).toContainText('Fam');
   await tab(page, 'Quêtes');
-  for (const s of ['⏳ Tâches en attente (1)', 'Quêtes de Emma', '+ Ajouter une quête à Emma', '🔔 Rappels', 'Lun, Mer, Ven à 17:00',
+  for (const s of ['Quêtes de Emma', '+ Ajouter une quête à Emma', '🔔 Rappels', 'Lun, Mer, Ven à 17:00',
     '🎉 Événements', 'XP ×2 · Or ×1,5', 'aucun bonus', 'Tous les enfants', 'Modèles réutilisables', 'Assigner à Emma', 'À tous', '+ Nouveau modèle'])
     await expect(page.locator('#main')).toContainText(s);
   await expect(page.locator('#new-task-freq option')).toHaveText(['Tâche unique 🎯', 'Quotidienne 📅', 'Hebdomadaire 📆', 'Mensuelle 🗓️']);
-  await tab(page, 'À valider');
+  await tab(page, 'À valider');   // demandes en attente: tâches, notes, achats, propositions
+  for (const s of ['⏳ Tâches en attente (1)', '📘 Notes (1)', 'Or à attribuer:', 'Emma veut acheter : Movie night (50 🪙)', 'Lucas propose une quête : 💡 Walk the dog',
+    'Emma propose : 💡 Swimming', 'proposé : 30 🪙'])
+    await expect(page.locator('#main')).toContainText(s);
+  await tab(page, 'Statistiques');   // historique des notes
   await expect(page.locator('.grade-section', { hasText: 'Emma' }).locator('.grade-head')).toContainText('Moyenne 17/20 · 2 notes · 1 à valider');
   await expect(page.locator('.grade-section', { hasText: 'Lucas' }).locator('.grade-head')).toContainText('Moyenne 12/20 · 1 note');
-  for (const s of ['Tous', 'Toutes les matières', 'À valider (1)', 'Approuvées ✅ (2)', '(soumise: 15/20)', '✏️ Modifier', 'Refusées (1)', 'Or à attribuer:'])
+  for (const s of ['Tous', 'Toutes les matières', 'Approuvées ✅ (2)', '(soumise: 15/20)', '✏️ Modifier', 'Refusées (1)'])
     await expect(page.locator('#main')).toContainText(s);
   await tab(page, 'Boutique');
-  for (const s of ['Boutique & sanctions', 'Emma veut acheter : Movie night (50 🪙)', 'Lucas propose une quête : 💡 Walk the dog',
-    'Emma propose : 💡 Swimming', 'proposé : 30 🪙', 'Articles de la boutique', 'Niv. 1', 'Par enfant · réservé à Emma, Lucas · prix propres',
+  for (const s of ['Boutique & sanctions', 'Articles de la boutique', 'Niv. 1', 'Par enfant · réservé à Emma, Lucas · prix propres',
     'Appliquer à Emma', '+ Ajouter à la liste', 'Rude words · Emma'])
     await expect(page.locator('#main')).toContainText(s);
   await ctx.close();

@@ -113,19 +113,24 @@ for (const [label, scheme] of Object.entries(MODES)) {
     await page.locator('[data-action="edit-event"]').first().click();
     await check(page, 'parent-quetes-evenement', { at: '#ev-name' });
     await check(page, 'parent-quetes-modeles', { at: '#qd-name' });
+    // « À valider »: toutes les demandes (correction de note en erreur, propositions)
     await tab(page, 'À valider');
     await page.locator('#grade-note-p1').fill('abc');
     await page.locator('[data-action="approve-grade"]').click();
     await settle(page);
+    await check(page, 'parent-a-valider');
+    await check(page, 'parent-a-valider-propositions', { at: '.quest-xp-0' });
+    // historique des notes: Statistiques > Notes
+    await tab(page, 'Statistiques');
     await page.locator('.grade-approved [data-action="edit-grade"]').first().click();
     await page.locator('details.grade-refused').evaluate(d => { d.open = true; });
-    await check(page, 'parent-notes');
+    await check(page, 'parent-notes', { at: '#grade-history' });
     await check(page, 'parent-notes-editeur', { at: '.grade-approved .input' });
     await tab(page, 'Boutique');
     await check(page, 'parent-boutique');
     await page.locator('.reward-row details').evaluateAll(ds => ds.forEach(d => { d.open = true; }));
-    await check(page, 'parent-boutique-propositions', { at: '.quest-xp-0' });
     await check(page, 'parent-boutique-articles', { at: '#new-reward-name' });
+    await check(page, 'parent-boutique-historique', { at: '.purchase-history' });
     await tab(page, 'Statistiques');
     await expect(page.locator('#chart-tasks-per-day svg')).toBeVisible();
     await check(page, 'parent-statistiques');

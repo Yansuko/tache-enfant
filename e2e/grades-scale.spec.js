@@ -38,7 +38,7 @@ test('enfant: « abc » et « 15,5€ » refusés avant envoi; « 15,5 » et « 
   const P = await mkPage(browser);
   await parentLogin(P.page, f);
   await tab(P.page, 'À valider');
-  await expect(P.page.locator('#main')).toContainText('À valider (2)');
+  await expect(P.page.locator('.inbox-group[data-type="grades"] h3')).toContainText('Notes (2)');
   await expect(P.page.locator('input[id^="grade-note-"]').nth(0)).toHaveValue('15,5');
   await expect(P.page.locator('input[id^="grade-note-"]').nth(1)).toHaveValue('TB');
   await P.ctx.close();
@@ -64,6 +64,7 @@ test('parent: correction invalide refusée, puis « 15,5 » corrigé en « 16 »
   fam = await me(request, f);
   expect(fam.gradeRequests[0]).toMatchObject({ grade: '16', submittedGrade: '15,5', status: 'approved', gold: 12 });
   expect(emma(fam).gold).toBe(112);
+  await tab(page, 'Statistiques');                              // historique des notes
   await expect(page.locator('#main')).toContainText('Note: 16');
   await expect(page.locator('#main')).toContainText('soumise: 15,5');
 });

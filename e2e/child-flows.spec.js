@@ -16,7 +16,7 @@ test('enfant coche une quête, le parent la valide, l\'enfant voit son XP et son
 
   await parentLogin(parent, f);
   await tab(parent, 'Quêtes');
-  await tab(parent, 'À valider'); await tab(parent, 'Quêtes');
+  await tab(parent, 'À valider'); await tab(parent, 'À valider');   // la validation se fait dans « À valider »
   // tant que le parent n'a pas validé, rien n'est crédité (pas de bonus de mission pour une quête non validée)
   expect([emma(await me(request, f)).xp, emma(await me(request, f)).gold]).toEqual([0, 100]);
 
@@ -62,7 +62,7 @@ test('achat: l\'enfant demande un article, le parent approuve, l\'or est débit�
   await settle(child);
 
   await parentLogin(parent, f);
-  await tab(parent, 'Boutique');
+  await tab(parent, 'À valider');   // les demandes d'achat sont dans « À valider »
   await expect(parent.locator('#main')).toContainText('veut acheter : Jeu vidéo');
   await expect(parent.locator('[data-action="approve"]')).toHaveCount(1);
   await parent.locator('[data-action="approve"]').click();

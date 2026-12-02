@@ -19,7 +19,8 @@ test('barre parent: 5 onglets dans l\'ordre, pastille « À valider », plus d\'
   await expect(page.locator('nav button[data-tab="taches"]')).toHaveClass(/active/);           // accueil parent inchangé
   await expect(page.locator('nav button[data-tab="inbox"] .nav-badge')).toHaveText('2');
   await tab(page, 'À valider');
-  await expect(page.locator('#main')).toContainText('Maths');                                 // contenu provisoire: écran Notes
+  await expect(page.locator('#main')).toContainText('Maths');                                 // la note à valider
+  await expect(page.locator('#main')).toContainText('Lit');                                   // et la tâche cochée
 });
 
 test('Réglages: liste des rubriques, chaque rubrique s\'ouvre, bouton retour accessible', async ({ page, request }) => {

@@ -54,6 +54,11 @@
     padding: 14px 16px; cursor: pointer; font: inherit; font-size: 16px; color: var(--color-text); text-align: start;
   }
   .settings-item:focus-visible, .bottom-nav button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .inbox-chip { position: relative; cursor: pointer; font-size: 14px; padding: 6px 12px; max-width: 100%; overflow-wrap: anywhere; }
+  .inbox-chip input { font-size: 16px; }   /* pas de zoom iOS */
+  .inbox-chip:has(input:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  #grade-history:not([hidden]) { display: flex; }
   .deck { display: grid; grid-template-columns: 1fr; gap: 10px; }
 
   /* ── Tablette : cadre plus large, listes de cartes sur 2 colonnes ── */
@@ -287,6 +292,7 @@ initAuth();
   <main id="main"></main>
   <nav class="bottom-nav" id="nav"></nav>
 </div>
+<div id="pending-live" class="sr-only" aria-live="polite"></div>
 <div id="flash" role="status" hidden></div>
 <div id="toast" style="display:none" data-i18n="ui.toast.syncFailed">⚠️ Synchronisation échouée — vérifie ta connexion</div>
 
@@ -631,6 +637,7 @@ function logAction(actionType, target, details = {}, status = 'success') {
 }
 
 function setActiveFamily(i) {
+  drafts = {};   // saisies « À valider » propres à la famille quittée
   activeFamily = Math.max(0, Math.min(i, families.length - 1));
   state = families[activeFamily] || null;
   if (state) {
@@ -1183,35 +1190,11 @@ function screenTaches() {
     console.log('[SCREEN-TACHES-AFTER-NORM] questList:', state.questList?.length, state.questList?.map(q => ({ id: q?.id, name: q?.name })));
   }
   const c = child();
-  const pending = (state.taskRequests || []).filter(t => t.child === c.name && t.status === 'pending');
   return `
   <div style="padding:22px 20px 4px">
     <h2 style="margin:0;font-size:22px">${esc(t('ui.quests.title'))}</h2>
     ${childSeg()}
   </div>
-  ${pending.length > 0 ? `
-  <div style="padding:14px 20px 4px" class="kicker">${esc(t('ui.quests.pending', { count: pending.length }))}</div>
-  <div style="padding:0 20px 10px">
-    ${pending.map((req) => {
-      const realIdx = (state.taskRequests || []).findIndex(r => r === req);
-      const task = child().tasks[req.taskIndex];
-      const freq = task?.frequency || 'daily';
-      const freqLabel = { unique: '🎯', daily: '📅', weekly: '📆', monthly: '🗓️' }[freq];
-      const date = esc(I18n.fmtDate(req.submittedAt, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }));
-      return `
-    <div class="card elev-sm" style="gap:8px;margin-bottom:10px">
-      <div style="display:flex;align-items:center;justify-content:space-between">
-        <span class="card-title" style="font-size:15px">${esc(req.taskName)}</span>
-        ${loot(req.xp, req.gold)}
-      </div>
-      <div style="font-size:12px;color:var(--color-text-muted)"><span class="tag tag-neutral">${freqLabel}</span> ${date}</div>
-      <div style="display:flex;gap:8px">
-        <button class="btn btn-primary" style="flex:1" data-action="approve-task" data-i="${realIdx}">${esc(t('ui.common.validate'))}</button>
-        <button class="btn btn-secondary" style="flex:1" data-action="reject-task" data-i="${realIdx}">${esc(t('ui.common.refuse'))}</button>
-      </div>
-    </div>`;
-    }).join('')}
-  </div>` : ''}
   <div style="padding:14px 20px 4px" class="kicker">${esc(t('ui.quests.of', { name: c.name }))}</div>
   <div class="deck deck-2" style="padding:0 20px">
     ${c.tasks.map((t, i) => taskRow(t, i, true)).join('') || `<p class="text-muted" style="font-size:13px">${esc(t('ui.quests.none'))}</p>`}
@@ -1275,21 +1258,9 @@ function screenSanctions() {
   }
   sanctions = sanctions || [];
 
-  const pending = requests.filter(r => r && r.status === 'pending');
+  // ponytail: historique limité aux 30 derniers achats; « voir plus » si un besoin apparaît
   return `
   <div style="padding:22px 20px 4px"><h2 style="margin:0;font-size:22px">${esc(t('ui.parentShop.title'))}</h2></div>
-  ${pending.map(r => {
-    const qi = requests.indexOf(r);
-    return `
-    <div style="margin:14px 20px 4px;padding:12px 14px;border-radius:var(--radius-md);background:var(--tint-accent);display:flex;align-items:center;gap:10px">
-      <span style="font-size:18px">🛒</span>
-      <div style="flex:1;font-size:13px;color:var(--color-accent-800)">${t('ui.parentShop.wantsToBuy', { child: `<strong>${esc(r.child)}</strong>`, name: esc(r.name), cost: esc(r.cost) })}</div>
-    </div>
-    <div style="display:flex;gap:8px;padding:8px 20px 4px">
-      <button class="btn btn-primary" style="flex:1" data-action="approve" data-i="${qi}">${esc(t('ui.parentShop.approve'))}</button>
-      <button class="btn btn-secondary" style="flex:1" data-action="refuse" data-i="${qi}">${esc(t('ui.common.refuse'))}</button>
-    </div>`;
-  }).join('')}
   <div style="padding:20px 20px 8px" class="kicker">${esc(t('ui.sanctions.title'))}</div>
   <div style="padding:0 20px 8px">
     ${childSeg()}
@@ -1319,34 +1290,6 @@ function screenSanctions() {
     </div>`).join('') : '';
     })()}
   </div>
-  ${state.proposals.some(p => p.status === 'pending') ? `
-  <div style="padding:16px 20px 8px" class="kicker">${esc(t('ui.proposals.title'))}</div>
-  <div style="padding:0 20px 8px;display:flex;flex-direction:column;gap:8px">
-    ${state.proposals.map((p, i) => p.status !== 'pending' ? '' : `
-    <div class="card elev-sm" style="gap:8px">
-      ${p.type === 'quest' ? `
-      <div style="font-size:13px">${t('ui.proposals.quest', { child: `<strong>${esc(p.child)}</strong>`, name: esc(p.name) })}</div>
-      <div style="display:flex;gap:8px">
-        <div class="field" style="margin:0;flex:1"><label>XP</label><input class="input quest-xp-${i}" type="number" min="1" value="10" placeholder="${esc(t('ui.common.example', { value: 25 }))}"></div>
-        <div class="field" style="margin:0;flex:1"><label>${esc(t('ui.common.goldLabel'))}</label><input class="input quest-gold-${i}" type="number" min="0" value="5" placeholder="${esc(t('ui.common.example', { value: 10 }))}"></div>
-      </div>
-      <div style="display:flex;gap:8px">
-        <button class="btn btn-primary" style="flex:1" data-action="approve-quest-proposal" data-i="${i}">${esc(t('ui.proposals.accept'))}</button>
-        <button class="btn btn-secondary" style="flex:1" data-action="refuse-proposal" data-i="${i}">${esc(t('ui.common.refuse'))}</button>
-      </div>
-      ` : `
-      <div style="font-size:13px">${t('ui.proposals.reward', { child: `<strong>${esc(p.child)}</strong>`, name: esc(p.name) })} <span class="tag tag-outline">${esc(t('ui.proposals.proposedCost', { cost: p.cost }))}</span></div>
-      <div style="display:flex;gap:8px">
-        <div class="field" style="margin:0;flex:1"><label>${esc(t('ui.proposals.price'))}</label><input class="input reward-cost-${i}" type="number" min="1" value="${esc(p.cost)}"></div>
-        <div class="field" style="margin:0;flex:1"><label>${esc(t('ui.rewards.level'))}</label><input class="input reward-lvl-${i}" type="number" min="1" value="1"></div>
-      </div>
-      <div style="display:flex;gap:8px">
-        <button class="btn btn-primary" style="flex:1" data-action="approve-proposal" data-i="${i}">${esc(t('ui.proposals.accept'))}</button>
-        <button class="btn btn-secondary" style="flex:1" data-action="refuse-proposal" data-i="${i}">${esc(t('ui.common.refuse'))}</button>
-      </div>
-      `}
-    </div>`).join('')}
-  </div>` : ''}
   <div style="padding:16px 20px 8px" class="kicker">${esc(t('ui.rewards.title'))}</div>
   <div style="padding:0 20px 24px;display:flex;flex-direction:column;gap:8px">
     ${state.rewards.map((r, i) => `
@@ -1378,6 +1321,13 @@ function screenSanctions() {
       <div style="display:flex;gap:10px;flex-wrap:wrap">${state.children.map(k => `<label style="display:flex;align-items:center;gap:4px;font-size:14px"><input type="checkbox" name="new-reward-child" value="${esc(k.id)}">${esc(k.name)}</label>`).join('')}</div>` : ''}
       <button class="btn btn-secondary btn-block" data-action="add-reward">${esc(t('ui.rewards.add'))}</button>
     </div>
+  </div>
+  <div class="purchase-history" style="padding:0 20px 24px;display:flex;flex-direction:column;gap:6px">
+    <div class="kicker" style="padding-bottom:4px">${esc(t('ui.parentShop.history'))}</div>
+    ${requests.filter(r => r && r.status === 'approved').reverse().slice(0, 30).map(r => `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px">
+      <span style="min-width:0;overflow-wrap:anywhere" dir="auto">${esc(r.icon || '🎁')} ${esc(r.name)} · ${esc(r.child)}</span><span class="tag tag-outline" style="white-space:nowrap">-${esc(r.cost)} 🪙</span>
+    </div>`).join('') || `<p class="text-muted" style="margin:0;font-size:13px">${esc(t('ui.parentShop.noHistory'))}</p>`}
   </div>`;
 }
 
@@ -1386,8 +1336,32 @@ let gradeEdit = null;  // {id, grade?, err?}: correction d'une note déjà valid
 let gradeFilter = { child: '', subject: '' };   // filtres de l'onglet Notes: état client, non persisté
 const fmt20 = n => I18n.fmtNumber(Math.round(n * 10) / 10, { useGrouping: false });
 const gradeDate = r => { const t = r.approvedAt ?? r.submittedAt; return t ? I18n.fmtDate(t, { day: '2-digit', month: '2-digit', year: 'numeric' }) : ''; };
-function screenGrades() {
-  if (state) normalizeFamilyData(state);
+// carte d'une note à valider (onglet « À valider »): correction de la note et de l'or, approuver/refuser
+const gradeCard = r => `
+      <div class="card elev-sm" style="gap:10px;margin-bottom:10px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+          <div style="min-width:0">
+            <div class="card-title" style="font-size:15px;overflow-wrap:anywhere">${esc(r.subject)}</div>
+            <div style="font-size:12px;color:var(--color-text-muted);overflow-wrap:anywhere"><span dir="auto">${esc(r.child)}</span> · ${esc(t('ui.parentGrades.dateGrade', { date: gradeDate(r), grade: r.grade }))}</div>
+          </div>
+          <span class="tag tag-accent" style="white-space:nowrap">${esc(r.gold)} 🪙</span>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px">
+          <label for="grade-note-${esc(r.id)}" style="color:var(--color-text-muted)">${esc(t('ui.parentGrades.gradeLabel'))}</label>
+          <input id="grade-note-${esc(r.id)}" data-draft="grade-note-${esc(r.id)}" class="input" inputmode="decimal" value="${esc(gradeFix && gradeFix.id === r.id ? gradeFix.grade : draft(`grade-note-${r.id}`, r.grade))}" style="width:90px;padding:4px;font-size:16px">
+          <label for="grade-gold-${esc(r.id)}" style="color:var(--color-text-muted)">${esc(t('ui.parentGrades.goldLabel'))}</label>
+          <input type="number" id="grade-gold-${esc(r.id)}" data-draft="grade-gold-${esc(r.id)}" class="input" value="${esc(draft(`grade-gold-${r.id}`, r.gold))}" min="0" style="width:60px;padding:4px;font-size:16px">
+          <span>🪙</span>
+        </div>
+        ${gradeFix && gradeFix.id === r.id ? `<p class="grade-error" role="alert" style="margin:0;color:var(--color-accent-700);font-size:13px;overflow-wrap:anywhere">${esc(gradeFix.err)}</p>` : ''}
+        <div style="display:flex;gap:8px">
+          ${r.id ? `<button class="btn btn-primary" style="flex:1" data-action="approve-grade" data-id="${esc(r.id)}">${esc(t('ui.parentShop.approve'))}</button>
+          <button class="btn btn-secondary" style="flex:1" data-action="refuse-grade" data-id="${esc(r.id)}">${esc(t('ui.common.refuse'))}</button>` : `<span class="text-muted" style="font-size:13px">${esc(t('ui.parentGrades.syncing'))}</span>`}
+        </div>
+      </div>`;
+
+// historique des notes par enfant (Statistiques > Notes): sections, moyennes, filtres, approuvées/refusées, « Modifier »
+function gradeHistory() {
   let grades = state.gradeRequests;
   if (grades && typeof grades === 'object' && !Array.isArray(grades)) grades = Object.values(grades).filter(v => v != null);
   grades = grades || [];
@@ -1398,28 +1372,6 @@ function screenGrades() {
   const all = Grades.groupGrades(grades, kids, state.gradeScale);
   const sections = Grades.groupGrades(grades, kids, state.gradeScale, gradeFilter);
   const chipBtn = (name, label, n) => `<button class="tag ${gradeFilter.child === name ? 'tag-accent' : 'tag-outline'}" style="cursor:pointer;font-size:14px;padding:6px 12px;max-width:100%;overflow-wrap:anywhere" data-action="grade-filter" data-child="${esc(name)}">${esc(label)}${n ? `<span class="badge" style="margin-inline-start:6px;font-weight:700">${n}</span>` : ''}</button>`;
-  const pendingCard = r => `
-      <div class="card elev-sm" style="gap:10px;margin-bottom:10px">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-          <div style="min-width:0">
-            <div class="card-title" style="font-size:15px;overflow-wrap:anywhere">${esc(r.subject)}</div>
-            <div style="font-size:12px;color:var(--color-text-muted);overflow-wrap:anywhere">${esc(t('ui.parentGrades.dateGrade', { date: gradeDate(r), grade: r.grade }))}</div>
-          </div>
-          <span class="tag tag-accent" style="white-space:nowrap">${esc(r.gold)} 🪙</span>
-        </div>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px">
-          <label for="grade-note-${esc(r.id)}" style="color:var(--color-text-muted)">${esc(t('ui.parentGrades.gradeLabel'))}</label>
-          <input id="grade-note-${esc(r.id)}" class="input" inputmode="decimal" value="${esc(gradeFix && gradeFix.id === r.id ? gradeFix.grade : r.grade)}" style="width:90px;padding:4px;font-size:16px">
-          <label for="grade-gold-${esc(r.id)}" style="color:var(--color-text-muted)">${esc(t('ui.parentGrades.goldLabel'))}</label>
-          <input type="number" id="grade-gold-${esc(r.id)}" class="input" value="${esc(r.gold)}" min="0" style="width:60px;padding:4px;font-size:16px">
-          <span>🪙</span>
-        </div>
-        ${gradeFix && gradeFix.id === r.id ? `<p class="grade-error" role="alert" style="margin:0;color:var(--color-accent-700);font-size:13px;overflow-wrap:anywhere">${esc(gradeFix.err)}</p>` : ''}
-        <div style="display:flex;gap:8px">
-          ${r.id ? `<button class="btn btn-primary" style="flex:1" data-action="approve-grade" data-id="${esc(r.id)}">${esc(t('ui.parentShop.approve'))}</button>
-          <button class="btn btn-secondary" style="flex:1" data-action="refuse-grade" data-id="${esc(r.id)}">${esc(t('ui.common.refuse'))}</button>` : `<span class="text-muted" style="font-size:13px">${esc(t('ui.parentGrades.syncing'))}</span>`}
-        </div>
-      </div>`;
   const doneCard = (r, cls, mark) => `
       <div class="card elev-sm ${cls}${gradeEdit?.id === r.id && r.id ? '' : ' dim'}" style="gap:8px;margin-bottom:10px">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
@@ -1440,6 +1392,7 @@ function screenGrades() {
           <button class="btn btn-secondary" style="flex:1" data-action="cancel-grade-edit" data-id="${esc(r.id)}">${esc(t('ui.common.cancel'))}</button>
         </div>`}
       </div>`;
+  // le nombre de notes à valider reste affiché (information); les cartes à valider sont dans « À valider »
   const section = s => `
     <section class="grade-section" style="display:flex;flex-direction:column;gap:10px">
       <div class="grade-head" style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap">
@@ -1447,17 +1400,13 @@ function screenGrades() {
         <span style="font-size:13px;color:var(--color-text-muted)">${esc([s.avg == null ? t('ui.parentGrades.noAverage') : t('ui.parentGrades.average', { avg: fmt20(s.avg) }), t('ui.parentGrades.count', { n: s.count }), ...(s.pending ? [t('ui.parentGrades.pendingCount', { n: s.pending })] : [])].join(' · '))}</span>
       </div>
       ${s.bySubject.length ? `<div class="grade-subjects" style="font-size:13px;overflow-wrap:anywhere">${s.bySubject.map(b => `${esc(b.subject)} ${b.avg == null ? '—' : fmt20(b.avg)}`).join(' · ')}</div>` : ''}
-      ${s.pendingList.length ? `<div><div class="kicker" style="margin-bottom:10px">${esc(t('ui.parentGrades.toApprove', { count: s.pendingList.length }))}</div>${s.pendingList.map(pendingCard).join('')}</div>` : ''}
       ${s.approvedList.length ? `<div><div class="kicker" style="margin-bottom:10px">${esc(t('ui.parentGrades.approved', { count: s.approvedList.length }))}</div>${s.approvedList.map(r => doneCard(r, 'grade-approved', '✓')).join('')}</div>` : ''}
       ${s.refusedList.length ? `<details class="grade-refused"><summary class="kicker" style="cursor:pointer;margin-bottom:10px">${esc(t('ui.parentGrades.refused', { count: s.refusedList.length }))}</summary>${s.refusedList.map(r => doneCard(r, '', '✗')).join('')}</details>` : ''}
-      ${!s.pendingList.length && !s.approvedList.length && !s.refusedList.length ? `<p class="text-muted" style="margin:0;font-size:13px">${esc(t('ui.parentGrades.none'))}</p>` : ''}
+      ${!s.approvedList.length && !s.refusedList.length ? `<p class="text-muted" style="margin:0;font-size:13px">${esc(t('ui.parentGrades.none'))}</p>` : ''}
     </section>`;
 
   return `
-  <div style="padding:22px 20px 4px">
-    <h2 style="margin:0;font-size:22px">${esc(t('ui.parentGrades.title'))}</h2>
-  </div>
-  <div style="padding:16px 20px;display:flex;flex-direction:column;gap:18px;flex:1;overflow:auto">
+    <h2 style="margin:0;font-size:20px">${esc(t('ui.stats.gradeHistory'))}</h2>
     ${kids.length > 1 ? `<div class="grade-chips" style="display:flex;gap:8px;flex-wrap:wrap">${chipBtn('', t('ui.parentGrades.all'), all.reduce((n, s) => n + s.pending, 0))}${all.map(s => chipBtn(s.child, s.child, s.pending)).join('')}</div>` : ''}
     <div class="field" style="margin:0"><label for="grade-subject-filter">${esc(t('ui.parentGrades.subject'))}</label>
       <select id="grade-subject-filter" class="input" style="font-size:16px"><option value="">${esc(t('ui.parentGrades.allSubjects'))}</option>${subs.map(m => `<option value="${esc(m)}"${m === gradeFilter.subject ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></div>
@@ -1465,6 +1414,96 @@ function screenGrades() {
     <div style="padding:40px 20px;text-align:center;color:var(--color-text-muted)">
       <div style="font-size:32px;margin-bottom:10px">📘</div>
       <p>${esc(t('ui.parentGrades.empty'))}</p>
+    </div>`}`;
+}
+
+/* ── À valider: toutes les demandes des enfants, groupées par type ── */
+let inboxChild = '';   // filtre par enfant (nom, '' = tous): état client, survit au re-rendu et à la synchro
+let drafts = {};       // saisies des cartes « À valider » (correction de note, prix, XP…): survivent au re-rendu
+const draft = (k, v) => drafts[k] ?? v;
+// relevé des saisies avant chaque rendu (data-draft = clé)
+function keepDrafts() { document.querySelectorAll('#main [data-draft]').forEach(el => { drafts[el.dataset.draft] = el.value; }); }
+const INBOX_TITLES = { tasks: 'ui.quests.pending', grades: 'ui.inbox.grades', purchases: 'ui.inbox.purchases', questProposals: 'ui.inbox.questProposals', rewardProposals: 'ui.inbox.rewardProposals' };
+const FREQ_ICONS = { unique: '🎯', daily: '📅', weekly: '📆', monthly: '🗓️' };
+const INBOX_CARDS = {
+  tasks: ({ item: req, i }) => {
+    const task = state.children.find(c => c.name === req.child)?.tasks?.[req.taskIndex];
+    const date = esc(I18n.fmtDate(req.submittedAt, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }));
+    return `
+    <div class="card elev-sm" style="gap:8px;margin-bottom:10px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <span class="card-title" style="font-size:15px;overflow-wrap:anywhere;min-width:0">${esc(req.taskName)}</span>
+        ${loot(req.xp, req.gold)}
+      </div>
+      <div style="font-size:12px;color:var(--color-text-muted)"><span class="tag tag-neutral">${FREQ_ICONS[task?.frequency || 'daily']}</span> <span dir="auto">${esc(req.child)}</span> · ${date}</div>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-primary" style="flex:1" data-action="approve-task" data-i="${i}">${esc(t('ui.common.validate'))}</button>
+        <button class="btn btn-secondary" style="flex:1" data-action="reject-task" data-i="${i}">${esc(t('ui.common.refuse'))}</button>
+      </div>
+    </div>`;
+  },
+  grades: ({ item }) => gradeCard(item),
+  purchases: ({ item: r, i }) => `
+    <div class="card elev-sm" style="gap:8px;margin-bottom:10px">
+      <div style="padding:12px 14px;border-radius:var(--radius-md);background:var(--tint-accent);display:flex;align-items:center;gap:10px">
+        <span style="font-size:18px">🛒</span>
+        <div style="flex:1;font-size:13px;color:var(--color-accent-800);overflow-wrap:anywhere">${t('ui.parentShop.wantsToBuy', { child: `<strong>${esc(r.child)}</strong>`, name: esc(r.name), cost: esc(r.cost) })}</div>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-primary" style="flex:1" data-action="approve" data-i="${i}">${esc(t('ui.parentShop.approve'))}</button>
+        <button class="btn btn-secondary" style="flex:1" data-action="refuse" data-i="${i}">${esc(t('ui.common.refuse'))}</button>
+      </div>
+    </div>`,
+  questProposals: ({ item: p, i }) => `
+    <div class="card elev-sm" style="gap:8px;margin-bottom:10px">
+      <div style="font-size:13px;overflow-wrap:anywhere">${t('ui.proposals.quest', { child: `<strong>${esc(p.child)}</strong>`, name: esc(p.name) })}</div>
+      <div style="display:flex;gap:8px">
+        <div class="field" style="margin:0;flex:1"><label>XP</label><input class="input quest-xp-${i}" data-draft="quest-xp-${i}" type="number" min="1" value="${esc(draft(`quest-xp-${i}`, 10))}" placeholder="${esc(t('ui.common.example', { value: 25 }))}"></div>
+        <div class="field" style="margin:0;flex:1"><label>${esc(t('ui.common.goldLabel'))}</label><input class="input quest-gold-${i}" data-draft="quest-gold-${i}" type="number" min="0" value="${esc(draft(`quest-gold-${i}`, 5))}" placeholder="${esc(t('ui.common.example', { value: 10 }))}"></div>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-primary" style="flex:1" data-action="approve-quest-proposal" data-i="${i}">${esc(t('ui.proposals.accept'))}</button>
+        <button class="btn btn-secondary" style="flex:1" data-action="refuse-proposal" data-i="${i}">${esc(t('ui.common.refuse'))}</button>
+      </div>
+    </div>`,
+  rewardProposals: ({ item: p, i }) => `
+    <div class="card elev-sm" style="gap:8px;margin-bottom:10px">
+      <div style="font-size:13px;overflow-wrap:anywhere">${t('ui.proposals.reward', { child: `<strong>${esc(p.child)}</strong>`, name: esc(p.name) })} <span class="tag tag-outline">${esc(t('ui.proposals.proposedCost', { cost: p.cost }))}</span></div>
+      <div style="display:flex;gap:8px">
+        <div class="field" style="margin:0;flex:1"><label>${esc(t('ui.proposals.price'))}</label><input class="input reward-cost-${i}" data-draft="reward-cost-${i}" type="number" min="1" value="${esc(draft(`reward-cost-${i}`, p.cost))}"></div>
+        <div class="field" style="margin:0;flex:1"><label>${esc(t('ui.rewards.level'))}</label><input class="input reward-lvl-${i}" data-draft="reward-lvl-${i}" type="number" min="1" value="${esc(draft(`reward-lvl-${i}`, 1))}"></div>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-primary" style="flex:1" data-action="approve-proposal" data-i="${i}">${esc(t('ui.proposals.accept'))}</button>
+        <button class="btn btn-secondary" style="flex:1" data-action="refuse-proposal" data-i="${i}">${esc(t('ui.common.refuse'))}</button>
+      </div>
+    </div>`,
+};
+function screenInbox() {
+  if (state) normalizeFamilyData(state);
+  const kids = state.children;
+  if (!kids.some(c => c.name === inboxChild)) inboxChild = '';
+  const total = name => Ux.inboxGroups(state, name).reduce((n, g) => n + g.items.length, 0);
+  const chip = (v, label) => {
+    const n = total(v), on = inboxChild === v;
+    return `<label class="tag ${on ? 'tag-accent' : 'tag-outline'} inbox-chip"><input type="radio" class="sr-only" name="inbox-child" value="${esc(v)}"${on ? ' checked' : ''}><span dir="auto">${esc(label)}</span>${n ? `<span class="badge" style="margin-inline-start:6px;font-weight:700">${n}</span>` : ''}</label>`;
+  };
+  const groups = Ux.inboxGroups(state, inboxChild).filter(g => g.items.length);
+  return `
+  <div style="padding:22px 20px 4px">
+    <h2 style="margin:0;font-size:22px">${esc(t('ui.nav.inbox'))}</h2>
+    ${kids.length > 1 ? `<div class="inbox-chips" role="radiogroup" aria-label="${esc(t('ui.inbox.filter'))}" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">${chip('', t('ui.parentGrades.all'))}${kids.map(c => chip(c.name, c.name)).join('')}</div>` : ''}
+  </div>
+  <div style="padding:8px 20px 24px;display:flex;flex-direction:column;gap:14px">
+    ${groups.map(g => `
+    <section class="inbox-group" data-type="${g.type}">
+      <h3 class="kicker" style="margin:0 0 10px">${esc(t(INBOX_TITLES[g.type], { count: g.items.length }))}</h3>
+      ${g.items.map(INBOX_CARDS[g.type]).join('')}
+    </section>`).join('') || `
+    <div class="inbox-empty" style="padding:40px 20px;text-align:center;color:var(--color-text-muted)">
+      <div style="font-size:32px;margin-bottom:10px">✅</div>
+      <p style="margin:0 0 6px;font-weight:700;color:var(--color-text)">${esc(inboxChild ? t('ui.inbox.emptyFor', { name: inboxChild }) : t('ui.inbox.empty'))}</p>
+      <p style="margin:0;font-size:14px">${esc(t('ui.inbox.emptyHint'))}</p>
     </div>`}
   </div>`;
 }
@@ -2108,6 +2147,7 @@ function screenStats() {
     </table>
   </div>` : ''}
   <div id="xs-stats" style="padding:14px 20px 10px">${xsHtml()}</div>
+  <div id="grade-history" style="padding:6px 20px 10px;flex-direction:column;gap:18px"${xs.tab === 'grades' ? '' : ' hidden'}>${gradeHistory()}</div>
   <div style="height:200px"></div>
   `;
 }
@@ -2212,7 +2252,7 @@ async function loadXsStats() {
 }
 document.body.addEventListener('click', e => {
   const b = e.target.closest('[data-xs-tab]');
-  if (b) { xs.tab = b.dataset.xsTab; xsPaint(); }
+  if (b) { xs.tab = b.dataset.xsTab; xsPaint(); document.getElementById('grade-history')?.toggleAttribute('hidden', xs.tab !== 'grades'); }
 });
 document.body.addEventListener('change', e => {
   if (e.target.id === 'xs-start') xs.start = e.target.value;
@@ -2228,14 +2268,26 @@ const TABS = {   // [id, icône, clé du libellé]
   enfant: [['accueil', '⚔️', 'ui.nav.quests'], ['notes', '📘', 'ui.nav.grades'], ['recompenses', '🛒', 'ui.nav.shop']],
   parent: [['inbox', '📥', 'ui.nav.inbox'], ['taches', '⚔️', 'ui.nav.quests'], ['sanctions', '🛒', 'ui.nav.shop'], ['stats', '📊', 'ui.nav.stats'], ['reglages', '⚙️', 'ui.nav.settings']],
 };
-// ponytail: « À valider » affiche l'écran Notes en attendant la tâche 2 (inbox complète)
-const SCREENS = { accueil: screenAccueil, notes: screenNotes, recompenses: screenRecompenses, inbox: screenGrades, taches: screenTaches, sanctions: screenSanctions, stats: screenStats, reglages: screenReglages };
+const SCREENS = { accueil: screenAccueil, notes: screenNotes, recompenses: screenRecompenses, inbox: screenInbox, taches: screenTaches, sanctions: screenSanctions, stats: screenStats, reglages: screenReglages };
 const navHtml = () => TABS[state.role].map(([id, ico, label]) => {
   const n = id === 'inbox' ? Ux.pendingCount(state) : 0;
   return `<button class="${id === state.tab ? 'active' : ''}" data-action="nav" data-tab="${id}"${id === state.tab ? ' aria-current="page"' : ''}><span class="ico">${ico}${n ? `<span class="nav-badge">${n}</span>` : ''}</span><span>${esc(t(label))}</span></button>`;
 }).join('');
 // lien ?tab= (raccourci du manifest, ancien favori): appliqué au premier rendu d'un écran connecté
 let urlTab = new URLSearchParams(location.search).get('tab');
+
+// pastille « À valider » et annonce aux lecteurs d'écran (zone #pending-live hors de la barre redessinée):
+// appelée à chaque rendu et à chaque synchro, même quand le rendu est différé par une saisie
+let pendingShown = null;
+function paintPending() {
+  if (!state || state.role !== 'parent') return;
+  const n = Ux.pendingCount(state), ico = document.querySelector('#nav [data-tab="inbox"] .ico');
+  if (ico) { ico.querySelector('.nav-badge')?.remove(); if (n) ico.insertAdjacentHTML('beforeend', `<span class="nav-badge">${n}</span>`); }
+  if (n !== pendingShown) {
+    if (pendingShown !== null) document.getElementById('pending-live').textContent = t('ui.nav.pendingCount', { n });
+    pendingShown = n;
+  }
+}
 
 function hideSelect() { document.getElementById('child-select').style.display = 'none'; }
 function setNav(html) {
@@ -2246,6 +2298,7 @@ function setNav(html) {
 let langRenderPending = false;
 function render() {
   langRenderPending = false;
+  keepDrafts();
   console.log('[RENDER] Called - me:', !!me, 'families:', families.length, 'state:', !!state);
   // Always normalize state before rendering to ensure all arrays are properly formatted
   if (state) normalizeFamilyData(state);
@@ -2302,8 +2355,7 @@ function render() {
     }).then(r => {
       console.log('[SCREEN-STATS] Response:', r);
       statsData = r;
-      document.getElementById('main').innerHTML = screenStats();
-      renderStatsCharts();
+      paintStats();
     }).catch(err => {
       console.error('Erreur statistiques:', err);
       statsData = null;
@@ -2313,6 +2365,7 @@ function render() {
     if (state.tab === 'reglages' && settingsSection === 'children') loadQuickStats();
     setNav(navHtml());
   }
+  paintPending();
 }
 
 /* ── PIN enfant (côté client, stocké dans la donnée famille) ── */
@@ -2566,7 +2619,7 @@ const ACTIONS = {
     const idx = +el.dataset.i;
     const req = (state.taskRequests || []).find((r, i) => i === idx && r.status === 'pending');
     if (req) {
-      const task = child().tasks[req.taskIndex];
+      const task = (state.children.find(c => c.name === req.child) || child()).tasks?.[req.taskIndex];
       if (task) task.done = false;
       logAction('task_rejected', req.taskName, { child: req.child, rejector: me?.name });
     }
@@ -3189,6 +3242,7 @@ document.body.addEventListener('change', e => {
   if (e.target.id === 'rem-child') { document.getElementById('rem-quest').innerHTML = remQuestOptions(e.target.value); return; }
   if (e.target.name === 'auth-role') { authRole = e.target.value; authMsg = ''; render(); return; }
   if (e.target.id === 'grade-subject-filter') { gradeFilter.subject = e.target.value; render(); return; }
+  if (e.target.name === 'inbox-child') { inboxChild = e.target.value; render(); return; }
   if (e.target.dataset.apLang) {
     changeLanguage(e.target.closest('[data-ap]').dataset.ap, e.target.value).then(render);
     return;
@@ -3219,6 +3273,14 @@ document.body.addEventListener('change', e => {
   }
 });
 
+// statistiques reçues: l'écran est redessiné, mais l'historique des notes (saisie, focus) est gardé tel quel
+function paintStats() {
+  if (state?.tab !== 'stats') return;   // onglet quitté pendant le chargement
+  const keep = document.getElementById('grade-history'), focus = document.activeElement;
+  document.getElementById('main').innerHTML = screenStats();
+  if (keep) { document.getElementById('grade-history').replaceWith(keep); if (keep.contains(focus)) focus.focus(); }
+  renderStatsCharts();
+}
 async function loadStatsForCurrentChild() {
   document.getElementById('main').innerHTML = screenStats();
   loadXsStats();
@@ -3227,8 +3289,7 @@ async function loadStatsForCurrentChild() {
     period: statsPeriod
   }).then(r => {
     statsData = r;
-    document.getElementById('main').innerHTML = screenStats();
-    renderStatsCharts();
+    paintStats();
   }).catch(err => {
     console.error('Erreur statistiques:', err);
     statsData = null;
@@ -3247,7 +3308,7 @@ document.body.addEventListener('change', e => {
   let start = null;
   mainEl.addEventListener('touchstart', e => {
     start = null;
-    const picker = state && (state.role === 'enfant' ? document.getElementById('child-select').style.display !== 'none' : mainEl.querySelector('input[name=child]'));
+    const picker = state && (state.role === 'enfant' ? document.getElementById('child-select').style.display !== 'none' : mainEl.querySelector('input[name=child], input[name=inbox-child]'));
     if (!picker || creatingPin || e.touches.length !== 1) return;
     if (document.activeElement?.matches(FIELD) || document.querySelector('dialog[open], [aria-modal=true]') || String(getSelection())) return;
     for (let el = e.target; el && el !== mainEl; el = el.parentElement) if (el.matches(FIELD) || scrollsX(el)) return;
@@ -3257,10 +3318,14 @@ document.body.addEventListener('change', e => {
   mainEl.addEventListener('touchend', e => {
     const t = e.changedTouches[0];
     const rtl = document.documentElement.dir === 'rtl';   // droite-à-gauche: le geste suit le sens de lecture
-    const dir = start && t && Swipe.decide(start, { x1: t.clientX, y1: t.clientY, t1: e.timeStamp }, { count: state.children.length, index: state.activeChild }, { rtl });
+    // « À valider »: le geste parcourt le filtre (Tous, puis chaque enfant)
+    const inbox = state.role === 'parent' && state.tab === 'inbox', names = ['', ...state.children.map(c => c.name)];
+    const pos = inbox ? { count: names.length, index: Math.max(0, names.indexOf(inboxChild)) } : { count: state.children.length, index: state.activeChild };
+    const dir = start && t && Swipe.decide(start, { x1: t.clientX, y1: t.clientY, t1: e.timeStamp }, pos, { rtl });
     start = null;
     if (!dir) return;
-    state.activeChild += dir === 'next' ? 1 : -1;
+    if (inbox) inboxChild = names[pos.index + (dir === 'next' ? 1 : -1)];
+    else state.activeChild += dir === 'next' ? 1 : -1;
     render();
     if (mainEl.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches)
       mainEl.animate([{ transform: `translateX(${(dir === 'next') !== rtl ? 40 : -40}px)`, opacity: 0.4 }, { transform: 'none', opacity: 1 }], { duration: 150, easing: 'ease-out' });
@@ -3753,6 +3818,7 @@ setInterval(async () => {
           // Saisie en cours dans un formulaire: ne pas redessiner (render() effacerait les champs non focalisés).
           // Les données sont déjà à jour; le prochain render (action de l'utilisateur) les affichera.
           if (editingForm()) {
+            paintPending();
             console.log(`[SYNC-${syncId}] Form in progress - render skipped`);
           } else {
             const savedScroll = window.scrollY;

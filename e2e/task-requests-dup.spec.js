@@ -48,7 +48,7 @@ test('plusieurs quêtes cochées pendant un enregistrement lent: une seule deman
   expect(pendingByTask(server)).toEqual(Object.fromEntries(NAMES.map(n => [n, 1])));
 
   await parentLogin(parent, f);
-  await tab(parent, 'Quêtes'); await syncCycle(parent);
+  await tab(parent, 'À valider'); await syncCycle(parent);
   await expect(parent.locator('[data-action="approve-task"]')).toHaveCount(NAMES.length);
   expect(errors).toEqual([]);
   await childCtx.close(); await parentCtx.close();
@@ -63,7 +63,7 @@ test('demandes en double déjà en base: une seule carte, XP et or crédités un
     fam.taskRequests = [{ ...r, id: 'task_1_a', submittedAt: 1 }, { ...r, id: 'task_1_b', submittedAt: 2 }];
   });
   await parentLogin(page, f);
-  await tab(page, 'Quêtes');
+  await tab(page, 'À valider');
   for (let i = 0; i < 3 && await page.locator('[data-action="approve-task"]').count(); i++) {
     await page.locator('[data-action="approve-task"]').first().click();
     await settle(page);

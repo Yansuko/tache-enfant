@@ -147,15 +147,20 @@ for (const [label, scheme] of [['light', 'light'], ['dark', 'dark']]) {
     await page.locator('#grade-note-p1').fill('abc');
     await page.locator('[data-action="approve-grade"]').click();
     await settle(page);
+    await check(page, 'parent-inbox');
+    await check(page, 'parent-inbox-proposals', { at: '.quest-xp-0' });
+    await page.locator('.inbox-chip').last().click();          // filtre sur un enfant (état vide possible)
+    await check(page, 'parent-inbox-filtered');
+    await tab(page, 'Stats');                                  // historique des notes: Statistiques > Notes
     await page.locator('.grade-approved [data-action="edit-grade"]').first().click();
     await page.locator('details.grade-refused').evaluate(d => { d.open = true; });
-    await check(page, 'parent-grades');
+    await check(page, 'parent-grades', { at: '#grade-history' });
     await check(page, 'parent-grades-editor', { at: '.grade-approved .input' });
     await tab(page, 'Shop');
     await check(page, 'parent-shop');
     await page.locator('.reward-row details').evaluateAll(ds => ds.forEach(d => { d.open = true; }));
-    await check(page, 'parent-shop-proposals', { at: '.quest-xp-0' });
     await check(page, 'parent-shop-items', { at: '#new-reward-name' });
+    await check(page, 'parent-shop-history', { at: '.purchase-history' });
     await page.locator('[data-action="add-reward"]').click();
     await page.locator('[data-action="add-sanction-def"]').click();
     await tab(page, 'Stats');

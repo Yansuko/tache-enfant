@@ -8,9 +8,10 @@ test.beforeEach(async ({ page }) => { await page.clock.install(); });
 test('le parent refuse une quête cochée: elle redevient à faire, sans XP', async ({ page, request }) => {
   const f = await newFamily(request, fam => { withTask(task('Faire son lit', 10, 5, { done: true }))(fam); fam.taskRequests = [{ id: 'tr1', child: 'Emma', taskIndex: 0, taskName: 'Faire son lit', xp: 10, gold: 5, status: 'pending', submittedAt: Date.now() }]; });
   await parentLogin(page, f);
-  await tab(page, 'Quêtes');
+  await tab(page, 'À valider');
   await page.locator('[data-action="reject-task"]').click();
   await settle(page);
+  await tab(page, 'Quêtes');
   await expect(taskCard(page, 'Faire son lit').locator('[data-action="toggle-task"]')).not.toHaveClass(/done/);
   const e = emma(await me(request, f));
   expect([e.xp, e.gold, e.tasks[0].done]).toEqual([0, 100, false]);
@@ -24,7 +25,7 @@ test('l\'enfant décoche sa quête avant validation: la demande disparaît chez 
   await check.click(); await settle(C.page);
   await check.click(); await settle(C.page);
   await parentLogin(P.page, f);
-  await tab(P.page, 'Quêtes');
+  await tab(P.page, 'À valider');
   await expect(P.page.getByRole('button', { name: 'Valider', exact: true })).toHaveCount(0);
   expect((await me(request, f)).taskRequests.filter(r => r.status === 'pending')).toEqual([]);
   await C.ctx.close(); await P.ctx.close();
@@ -67,7 +68,7 @@ test('montée de niveau: la validation d\'une quête qui change de niveau ajoute
     fam.taskRequests = [{ id: 'tr1', child: 'Emma', taskIndex: 0, taskName: 'Faire son lit', xp: 10, gold: 5, status: 'pending', submittedAt: Date.now() }];
   });
   await parentLogin(page, f);
-  await tab(page, 'Quêtes');
+  await tab(page, 'À valider');
   await page.getByRole('button', { name: 'Valider', exact: true }).click();
   await settle(page);
   const e = emma(await me(request, f));

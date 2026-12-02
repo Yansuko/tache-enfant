@@ -98,7 +98,9 @@ test('une quête déjà validée puis réassignée arrive à faire, même après
   await assign();
   await expect(taskChecks(page, 'Faire son lit')).toHaveCount(1);
   await taskChecks(page, 'Faire son lit').first().click();                 // l'enfant coche
+  await tab(page, 'À valider');
   await page.locator('.card', { hasText: 'Faire son lit' }).getByRole('button', { name: 'Valider', exact: true }).click();   // le parent valide
+  await tab(page, 'Quêtes');
   await expect(taskChecks(page, 'Faire son lit').first()).toHaveClass(/done/);
 
   await assign();                                                           // même modèle, de nouveau
@@ -132,7 +134,7 @@ test('proposition de récompense: le parent modifie prix et niveau avant de vali
   expect(saved.ok()).toBeTruthy();
 
   await login(page);
-  await tab(page, 'Boutique');
+  await tab(page, 'À valider');
   const proposal = page.locator('.card', { hasText: 'propose' }).filter({ hasText: 'Aller à la piscine' });
   await expect(proposal).toContainText('proposé : 60');
   await expect(proposal.locator('input[class*="reward-cost-"]')).toHaveValue('60');
@@ -142,7 +144,7 @@ test('proposition de récompense: le parent modifie prix et niveau avant de vali
   await proposal.locator('input[class*="reward-lvl-"]').fill('2');
   await proposal.getByRole('button', { name: 'Accepter' }).click();
   await expect(proposal).toHaveCount(0);
-
+  await tab(page, 'Boutique');
   const row = page.locator('div:has([data-action="del-reward"])', { hasText: 'Aller à la piscine' }).last();
   await expect(row).toContainText('45');
   await expect(row).toContainText('Niv. 2');
@@ -163,7 +165,7 @@ test('une proposition avec un prix ou un niveau invalide n\'est pas validée', a
   await request.post('/api', { headers: { Authorization: `Bearer ${lg.token}` }, data: { action: 'saveFamily', family: fam } });
 
   await login(page);
-  await tab(page, 'Boutique');
+  await tab(page, 'À valider');
   const proposal = page.locator('.card', { hasText: 'propose' }).filter({ hasText: 'Cinéma' });
   page.once('dialog', d => d.accept());
   await proposal.locator('input[class*="reward-cost-"]').fill('0');
@@ -178,7 +180,7 @@ test('proposition de quête acceptée: XP et or du parent, et elle ne revient pa
   await request.post('/api', { headers: { Authorization: `Bearer ${lg.token}` }, data: { action: 'saveFamily', family: fam } });
 
   await login(page);
-  await tab(page, 'Boutique');
+  await tab(page, 'À valider');
   const proposal = page.locator('.card', { hasText: 'propose une quête' }).filter({ hasText: 'Apprendre le piano' });
   await proposal.locator('input[class*="quest-xp-"]').fill('40');
   await proposal.locator('input[class*="quest-gold-"]').fill('9');

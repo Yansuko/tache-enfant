@@ -35,16 +35,42 @@ describe('migrateTab', () => {
   });
 });
 
-describe('pendingCount (provisoire)', () => {
-  it('compte les éléments en attente de toutes les files', () => {
-    const s = {
-      taskRequests: [{ status: 'pending' }, { status: 'approved' }],
-      gradeRequests: [{ status: 'pending' }, null],
-      requests: [{ status: 'pending' }, { status: 'refused' }],
-      proposals: [{ status: 'pending', type: 'quest' }, { status: 'pending', type: 'reward' }, { status: 'accepted' }],
-    };
-    expect(Ux.pendingCount(s)).toBe(5);
+const sample = () => ({
+  taskRequests: [{ child: 'Lucas', status: 'pending', submittedAt: 30 }, { child: 'Emma', status: 'approved', submittedAt: 1 }, { child: 'Emma', status: 'pending', submittedAt: 10 }],
+  gradeRequests: [{ id: 'g2', child: 'Emma', status: 'pending', submittedAt: 50 }, null, { id: 'g1', child: 'Lucas', status: 'pending', submittedAt: 20 }, { id: 'g0', child: 'Emma', status: 'refused' }],
+  requests: [{ id: 'req_200_a', child: 'Emma', status: 'pending' }, { id: 'req_100_b', child: 'Lucas', status: 'pending' }, { id: 'req_5_c', child: 'Emma', status: 'refused' }],
+  proposals: [{ child: 'Emma', status: 'pending', type: 'quest', proposedAt: 9 }, { child: 'Lucas', status: 'pending', type: 'reward' }, { child: 'Emma', status: 'accepted', type: 'reward' }, { child: 'Emma', status: 'pending', type: 'reward' }, { child: 'Emma', status: 'withdrawn', type: 'quest' }],
+});
+
+describe('pendingCount', () => {
+  it('compte les éléments « pending » de tous les types, rien d\'autre', () => {
+    expect(Ux.pendingCount(sample())).toBe(2 + 2 + 2 + 1 + 2);
+  });
+  it('vide, null, files absentes ou en objet: pas d\'erreur', () => {
     expect(Ux.pendingCount({})).toBe(0);
     expect(Ux.pendingCount(null)).toBe(0);
+    expect(Ux.pendingCount({ requests: { 0: { status: 'pending' } }, proposals: 'x' })).toBe(0);
+  });
+  it('une proposition sans type est une récompense', () => {
+    expect(Ux.pendingCount({ proposals: [{ status: 'pending' }] })).toBe(1);
+  });
+});
+
+describe('inboxGroups', () => {
+  const ids = g => g.items.map(x => x.i);
+  it('groupes dans l\'ordre, index d\'origine, plus ancien d\'abord', () => {
+    const g = Ux.inboxGroups(sample());
+    expect(g.map(x => x.type)).toEqual(['tasks', 'grades', 'purchases', 'questProposals', 'rewardProposals']);
+    expect(ids(g[0])).toEqual([2, 0]);              // 10 puis 30
+    expect(ids(g[1])).toEqual([2, 0]);              // 20 puis 50
+    expect(ids(g[2])).toEqual([1, 0]);              // req_100 puis req_200
+    expect(ids(g[3])).toEqual([0]);
+    expect(ids(g[4])).toEqual([1, 3]);              // sans date: ordre d'arrivée
+    expect(g[1].items[0].item.id).toBe('g1');
+  });
+  it('filtre par enfant (nom), vide = tous', () => {
+    const g = Ux.inboxGroups(sample(), 'Emma');
+    expect(g.map(x => x.items.length)).toEqual([1, 1, 1, 1, 1]);
+    expect(Ux.inboxGroups(sample(), '').reduce((n, x) => n + x.items.length, 0)).toBe(9);
   });
 });

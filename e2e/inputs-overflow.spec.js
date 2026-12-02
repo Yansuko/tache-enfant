@@ -49,13 +49,14 @@ for (const [width, height] of [[375, 812], [320, 568]]) for (const sim of Object
     await expect(page.locator('#rem-time')).toBeVisible();
     await check(page, 'parent Quêtes');
     await tab(page, 'À valider');
-    await page.locator('.grade-approved [data-action="edit-grade"]').click();
-    await expect(page.locator('#grade-edit-e1')).toBeVisible();
-    await check(page, 'parent Notes');
+    await check(page, 'parent À valider');
     await tab(page, 'Boutique');
     await check(page, 'parent Boutique');
     await tab(page, 'Statistiques');
     await check(page, 'parent Statistiques');
+    await page.locator('.grade-approved [data-action="edit-grade"]').click();     // historique des notes: Statistiques > Notes
+    await expect(page.locator('#grade-edit-e1')).toBeVisible();
+    await check(page, 'parent Notes');
     await settings(page);
     await check(page, 'parent Réglages');
     for (const r of ['Apparence', 'Notifications', 'Compte', 'Famille', 'Enfants', 'Barème']) {
