@@ -1087,65 +1087,68 @@ function childSeg() {
     `<label class="seg-opt"><input type="radio" name="child" value="${i}"${i === state.activeChild ? ' checked' : ''}><span>${esc(c.name)}</span></label>`).join('')}</div>`;
 }
 
-const DAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];   // 0 = lundi
+const DAY_KEYS = ['ui.day.mon', 'ui.day.tue', 'ui.day.wed', 'ui.day.thu', 'ui.day.fri', 'ui.day.sat', 'ui.day.sun'];   // 0 = lundi
+const dayName = d => t(DAY_KEYS[d]);
 // options « Quête » du formulaire de rappel: les quêtes de l'enfant choisi
-const remQuestOptions = childId => `<option value="">Toutes les quêtes</option>${[...new Set((state.children.find(k => k.id === childId)?.tasks || []).map(t => t.name))].map(q => `<option value="${esc(q)}">${esc(q)}</option>`).join('')}`;
+const remQuestOptions = childId => `<option value="">${esc(t('ui.reminders.allQuests'))}</option>${[...new Set((state.children.find(k => k.id === childId)?.tasks || []).map(t => t.name))].map(q => `<option value="${esc(q)}">${esc(q)}</option>`).join('')}`;
 function remindersBlock() {
   const kids = state.children || [];
   return `
-    <div style="padding:8px 0 0" class="kicker">🔔 Rappels</div>
+    <div style="padding:8px 0 0" class="kicker">${esc(t('ui.reminders.title'))}</div>
     ${(state.reminders || []).map((r, i) => `
     <div class="card elev-sm reminder-row" style="flex-direction:row;align-items:center;gap:10px;padding:12px">
       <div style="flex:1;min-width:0">
-        <div class="card-title" style="font-size:14px">${esc(kids.find(k => k.id === r.childId)?.name || '?')} · ${esc(r.questName || 'Toutes les quêtes')}</div>
-        <div style="font-size:12px;color:var(--color-text-muted)">${r.days.map(d => DAYS[d]).join(', ')} à ${esc(r.time)}</div>
+        <div class="card-title" style="font-size:14px">${esc(kids.find(k => k.id === r.childId)?.name || '?')} · ${esc(r.questName || t('ui.reminders.allQuests'))}</div>
+        <div style="font-size:12px;color:var(--color-text-muted)">${esc(t('ui.reminders.when', { days: r.days.map(dayName).join(', '), time: r.time }))}</div>
       </div>
-      <input type="checkbox" data-action="toggle-reminder" data-i="${i}"${r.enabled ? ' checked' : ''} aria-label="Rappel actif" style="width:22px;height:22px">
-      <button class="btn btn-icon btn-ghost" data-action="del-reminder" data-i="${i}" aria-label="Supprimer le rappel">✕</button>
-    </div>`).join('') || '<p class="text-muted" style="font-size:13px">Aucun rappel planifié.</p>'}
+      <input type="checkbox" data-action="toggle-reminder" data-i="${i}"${r.enabled ? ' checked' : ''} aria-label="${esc(t('ui.reminders.active'))}" style="width:22px;height:22px">
+      <button class="btn btn-icon btn-ghost" data-action="del-reminder" data-i="${i}" aria-label="${esc(t('ui.reminders.delete'))}">✕</button>
+    </div>`).join('') || `<p class="text-muted" style="font-size:13px">${esc(t('ui.reminders.none'))}</p>`}
     <div class="card elev-sm" style="gap:8px">
-      <div class="card-title" style="font-size:14px">+ Nouveau rappel</div>
+      <div class="card-title" style="font-size:14px">${esc(t('ui.reminders.new'))}</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <div class="field" style="margin:0;flex:1;min-width:120px"><label for="rem-child">Enfant</label><select class="input" id="rem-child" style="width:100%">${kids.map((k, i) => `<option value="${esc(k.id)}"${i === state.activeChild ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}</select></div>
-        <div class="field" style="margin:0;flex:1;min-width:120px"><label for="rem-quest">Quête</label><select class="input" id="rem-quest" style="width:100%">${remQuestOptions((kids[state.activeChild] || kids[0])?.id)}</select></div>
+        <div class="field" style="margin:0;flex:1;min-width:120px"><label for="rem-child">${esc(t('ui.reminders.child'))}</label><select class="input" id="rem-child" style="width:100%">${kids.map((k, i) => `<option value="${esc(k.id)}"${i === state.activeChild ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}</select></div>
+        <div class="field" style="margin:0;flex:1;min-width:120px"><label for="rem-quest">${esc(t('ui.reminders.quest'))}</label><select class="input" id="rem-quest" style="width:100%">${remQuestOptions((kids[state.activeChild] || kids[0])?.id)}</select></div>
       </div>
-      <div style="display:flex;gap:4px;flex-wrap:wrap">${DAYS.map((d, i) => `<label style="display:flex;align-items:center;gap:3px;font-size:13px"><input type="checkbox" name="rem-day" value="${i}">${d}</label>`).join('')}</div>
-      <div class="field" style="margin:0"><label for="rem-time">Heure</label><input class="input" id="rem-time" type="time" value="17:00"></div>
-      <button class="btn btn-secondary btn-block" data-action="add-reminder">Ajouter le rappel</button>
+      <div style="display:flex;gap:4px;flex-wrap:wrap">${DAY_KEYS.map((_, i) => `<label style="display:flex;align-items:center;gap:3px;font-size:13px"><input type="checkbox" name="rem-day" value="${i}">${esc(dayName(i))}</label>`).join('')}</div>
+      <div class="field" style="margin:0"><label for="rem-time">${esc(t('ui.reminders.time'))}</label><input class="input" id="rem-time" type="time" value="17:00"></div>
+      <button class="btn btn-secondary btn-block" data-action="add-reminder">${esc(t('ui.reminders.add'))}</button>
     </div>`;
 }
 
+const FREQS = [['unique', 'ui.quests.freq.unique'], ['daily', 'ui.quests.freq.daily'], ['weekly', 'ui.quests.freq.weekly'], ['monthly', 'ui.quests.freq.monthly']];
+const freqOptions = () => FREQS.map(([v, k]) => `<option value="${v}"${v === 'daily' ? ' selected' : ''}>${esc(t(k))}</option>`).join('');
 let eventEdit = null;   // id de l'événement en cours de modification
 const MULTS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
 function eventsBlock() {
   const kids = state.children || [], e = (state.events || []).find(x => x.id === eventEdit) || {};
   const day = Events.parisDay(), sel = (id, v) => `<select class="input" id="${id}" style="width:100%">${MULTS.map(m => `<option value="${m}"${m === (v || 1) ? ' selected' : ''}>×${multLabel(m)}</option>`).join('')}</select>`;
   return `
-    <div style="padding:8px 0 0" class="kicker">🎉 Événements</div>
+    <div style="padding:8px 0 0" class="kicker">${esc(t('ui.events.title'))}</div>
     ${(state.events || []).map((ev, i) => `
     <div class="card elev-sm event-row" style="flex-direction:row;align-items:center;gap:10px;padding:12px">
       <div style="flex:1;min-width:0">
-        <div class="card-title" style="font-size:14px;overflow-wrap:anywhere">${esc(ev.name)} · ${esc(multText(ev) || 'aucun bonus')}</div>
-        <div style="font-size:12px;color:var(--color-text-muted)">${xsDay(ev.start)} → ${xsDay(ev.end)} · ${ev.childIds?.length ? esc(ev.childIds.map(id => kids.find(k => k.id === id)?.name || '?').join(', ')) : 'Tous les enfants'}</div>
+        <div class="card-title" style="font-size:14px;overflow-wrap:anywhere">${esc(ev.name)} · ${esc(multText(ev) || t('ui.events.noBonus'))}</div>
+        <div style="font-size:12px;color:var(--color-text-muted)">${esc(xsDay(ev.start))} → ${esc(xsDay(ev.end))} · ${esc(ev.childIds?.length ? ev.childIds.map(id => kids.find(k => k.id === id)?.name || '?').join(', ') : t('ui.events.allChildren'))}</div>
       </div>
-      <button class="btn btn-icon btn-ghost" data-action="edit-event" data-i="${i}" aria-label="Modifier l'événement">✎</button>
-      <button class="btn btn-icon btn-ghost" data-action="del-event" data-i="${i}" aria-label="Supprimer l'événement">✕</button>
-    </div>`).join('') || '<p class="text-muted" style="font-size:13px">Aucun événement.</p>'}
+      <button class="btn btn-icon btn-ghost" data-action="edit-event" data-i="${i}" aria-label="${esc(t('ui.events.edit'))}">✎</button>
+      <button class="btn btn-icon btn-ghost" data-action="del-event" data-i="${i}" aria-label="${esc(t('ui.events.delete'))}">✕</button>
+    </div>`).join('') || `<p class="text-muted" style="font-size:13px">${esc(t('ui.events.none'))}</p>`}
     <div class="card elev-sm" style="gap:8px">
-      <div class="card-title" style="font-size:14px">${e.id ? '✎ Modifier l\'événement' : '+ Nouvel événement'}</div>
-      <div class="field" style="margin:0"><label for="ev-name">Nom</label><input class="input" id="ev-name" maxlength="60" placeholder="Ex : Vacances" value="${esc(e.name || '')}"></div>
+      <div class="card-title" style="font-size:14px">${esc(t(e.id ? 'ui.events.editTitle' : 'ui.events.new'))}</div>
+      <div class="field" style="margin:0"><label for="ev-name">${esc(t('ui.events.name'))}</label><input class="input" id="ev-name" maxlength="60" placeholder="${esc(t('ui.events.namePlaceholder'))}" value="${esc(e.name || '')}"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <div class="field" style="margin:0;flex:1 1 150px;min-width:0"><label for="ev-start">Du</label><input class="input" id="ev-start" type="date" value="${esc(e.start || day)}" style="width:100%"></div>
-        <div class="field" style="margin:0;flex:1 1 150px;min-width:0"><label for="ev-end">Au</label><input class="input" id="ev-end" type="date" value="${esc(e.end || day)}" style="width:100%"></div>
+        <div class="field" style="margin:0;flex:1 1 150px;min-width:0"><label for="ev-start">${esc(t('ui.events.from'))}</label><input class="input" id="ev-start" type="date" value="${esc(e.start || day)}" style="width:100%"></div>
+        <div class="field" style="margin:0;flex:1 1 150px;min-width:0"><label for="ev-end">${esc(t('ui.events.to'))}</label><input class="input" id="ev-end" type="date" value="${esc(e.end || day)}" style="width:100%"></div>
       </div>
       <div style="display:flex;gap:8px">
         <div class="field" style="margin:0;flex:1"><label for="ev-xp">XP</label>${sel('ev-xp', e.xpMult)}</div>
-        <div class="field" style="margin:0;flex:1"><label for="ev-gold">Or 🪙</label>${sel('ev-gold', e.goldMult)}</div>
+        <div class="field" style="margin:0;flex:1"><label for="ev-gold">${esc(t('ui.common.goldLabel'))}</label>${sel('ev-gold', e.goldMult)}</div>
       </div>
-      <div style="font-size:13px;color:var(--color-text-muted)">Enfants (aucun coché = tous)</div>
+      <div style="font-size:13px;color:var(--color-text-muted)">${esc(t('ui.events.children'))}</div>
       <div style="display:flex;gap:10px;flex-wrap:wrap">${kids.map(k => `<label style="display:flex;align-items:center;gap:4px;font-size:14px"><input type="checkbox" name="ev-child" value="${esc(k.id)}"${e.childIds?.includes(k.id) ? ' checked' : ''}>${esc(k.name)}</label>`).join('')}</div>
-      <button class="btn btn-secondary btn-block" data-action="save-event">${e.id ? 'Enregistrer l\'événement' : 'Ajouter l\'événement'}</button>
-      ${e.id ? '<button class="btn btn-ghost btn-block" data-action="cancel-event">Annuler</button>' : ''}
+      <button class="btn btn-secondary btn-block" data-action="save-event">${esc(t(e.id ? 'ui.events.save' : 'ui.events.add'))}</button>
+      ${e.id ? `<button class="btn btn-ghost btn-block" data-action="cancel-event">${esc(t('ui.common.cancel'))}</button>` : ''}
     </div>`;
 }
 
@@ -1159,18 +1162,18 @@ function screenTaches() {
   const pending = (state.taskRequests || []).filter(t => t.child === c.name && t.status === 'pending');
   return `
   <div style="padding:22px 20px 4px">
-    <h2 style="margin:0;font-size:22px">Quêtes</h2>
+    <h2 style="margin:0;font-size:22px">${esc(t('ui.quests.title'))}</h2>
     ${childSeg()}
   </div>
   ${pending.length > 0 ? `
-  <div style="padding:14px 20px 4px" class="kicker">⏳ Tâches en attente (${pending.length})</div>
+  <div style="padding:14px 20px 4px" class="kicker">${esc(t('ui.quests.pending', { count: pending.length }))}</div>
   <div style="padding:0 20px 10px">
     ${pending.map((req) => {
       const realIdx = (state.taskRequests || []).findIndex(r => r === req);
       const task = child().tasks[req.taskIndex];
       const freq = task?.frequency || 'daily';
       const freqLabel = { unique: '🎯', daily: '📅', weekly: '📆', monthly: '🗓️' }[freq];
-      const date = new Date(req.submittedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      const date = esc(I18n.fmtDate(req.submittedAt, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }));
       return `
     <div class="card elev-sm" style="gap:8px;margin-bottom:10px">
       <div style="display:flex;align-items:center;justify-content:space-between">
@@ -1179,54 +1182,54 @@ function screenTaches() {
       </div>
       <div style="font-size:12px;color:var(--color-text-muted)"><span class="tag tag-neutral">${freqLabel}</span> ${date}</div>
       <div style="display:flex;gap:8px">
-        <button class="btn btn-primary" style="flex:1" data-action="approve-task" data-i="${realIdx}">Valider</button>
-        <button class="btn btn-secondary" style="flex:1" data-action="reject-task" data-i="${realIdx}">Refuser</button>
+        <button class="btn btn-primary" style="flex:1" data-action="approve-task" data-i="${realIdx}">${esc(t('ui.common.validate'))}</button>
+        <button class="btn btn-secondary" style="flex:1" data-action="reject-task" data-i="${realIdx}">${esc(t('ui.common.refuse'))}</button>
       </div>
     </div>`;
     }).join('')}
   </div>` : ''}
-  <div style="padding:14px 20px 4px" class="kicker">Quêtes de ${esc(c.name)}</div>
+  <div style="padding:14px 20px 4px" class="kicker">${esc(t('ui.quests.of', { name: c.name }))}</div>
   <div class="deck deck-2" style="padding:0 20px">
-    ${c.tasks.map((t, i) => taskRow(t, i, true)).join('') || '<p class="text-muted" style="font-size:13px">Aucune quête assignée.</p>'}
+    ${c.tasks.map((t, i) => taskRow(t, i, true)).join('') || `<p class="text-muted" style="font-size:13px">${esc(t('ui.quests.none'))}</p>`}
   </div>
   <div style="padding:10px 20px 24px;display:flex;flex-direction:column;gap:8px;margin-top:auto">
     <div class="card elev-md" style="gap:10px">
-      <div class="card-title" style="font-size:14px">+ Ajouter une quête à ${esc(c.name)}</div>
-      <div class="field" style="margin:0"><label>Nom de la quête</label><input class="input" id="new-task-name" placeholder="Ex : Passer l'aspirateur"></div>
+      <div class="card-title" style="font-size:14px">${esc(t('ui.quests.addTo', { name: c.name }))}</div>
+      <div class="field" style="margin:0"><label>${esc(t('ui.quests.name'))}</label><input class="input" id="new-task-name" placeholder="${esc(t('ui.quests.namePlaceholder'))}"></div>
       <div style="display:flex;gap:8px">
-        <div class="field" style="margin:0;flex:1"><label>XP</label><input class="input" id="new-task-xp" type="number" min="1" placeholder="Ex : 20"></div>
-        <div class="field" style="margin:0;flex:1"><label>Or 🪙</label><input class="input" id="new-task-gold" type="number" min="0" placeholder="Ex : 10"></div>
+        <div class="field" style="margin:0;flex:1"><label>XP</label><input class="input" id="new-task-xp" type="number" min="1" placeholder="${esc(t('ui.common.example', { value: 20 }))}"></div>
+        <div class="field" style="margin:0;flex:1"><label>${esc(t('ui.common.goldLabel'))}</label><input class="input" id="new-task-gold" type="number" min="0" placeholder="${esc(t('ui.common.example', { value: 10 }))}"></div>
       </div>
-      <div class="field" style="margin:0"><label>Fréquence</label><select class="input" id="new-task-freq" style="width:100%"><option value="unique">Tâche unique 🎯</option><option value="daily" selected>Quotidienne 📅</option><option value="weekly">Hebdomadaire 📆</option><option value="monthly">Mensuelle 🗓️</option></select></div>
-      <button class="btn btn-primary btn-block" data-action="add-task">Ajouter la quête</button>
+      <div class="field" style="margin:0"><label>${esc(t('ui.quests.frequency'))}</label><select class="input" id="new-task-freq" style="width:100%">${freqOptions()}</select></div>
+      <button class="btn btn-primary btn-block" data-action="add-task">${esc(t('ui.quests.add'))}</button>
     </div>
 
     ${remindersBlock()}
 
     ${eventsBlock()}
 
-    <div style="padding:8px 0 0" class="kicker">Modèles réutilisables</div>
-    ${state.questList.map((t, i) => `
+    <div style="padding:8px 0 0" class="kicker">${esc(t('ui.templates.title'))}</div>
+    ${state.questList.map((q, i) => `
     <div class="card elev-sm" style="gap:8px">
       <div style="display:flex;align-items:center;gap:8px">
-        <span style="font-size:20px">${t.icon || '⭐'}</span>
-        <div style="flex:1"><div class="card-title" style="font-size:14px">${esc(t.name)}</div>${loot(t.xp, t.gold)}${ { unique: '🎯', daily: '📅', weekly: '📆', monthly: '🗓️' }[t.frequency] ? ` <span class="tag tag-neutral">${ { unique: '🎯', daily: '📅', weekly: '📆', monthly: '🗓️' }[t.frequency]}</span>` : ''}</div>
-        <button class="btn btn-icon btn-ghost" data-action="del-quest-def" data-i="${i}" aria-label="Supprimer le modèle">✕</button>
+        <span style="font-size:20px">${q.icon || '⭐'}</span>
+        <div style="flex:1"><div class="card-title" style="font-size:14px">${esc(q.name)}</div>${loot(q.xp, q.gold)}${ { unique: '🎯', daily: '📅', weekly: '📆', monthly: '🗓️' }[q.frequency] ? ` <span class="tag tag-neutral">${ { unique: '🎯', daily: '📅', weekly: '📆', monthly: '🗓️' }[q.frequency]}</span>` : ''}</div>
+        <button class="btn btn-icon btn-ghost" data-action="del-quest-def" data-i="${i}" aria-label="${esc(t('ui.templates.delete'))}">✕</button>
       </div>
       <div style="display:flex;gap:8px">
-        <button class="btn btn-primary" style="flex:1" data-action="assign-quest" data-i="${i}">Assigner à ${esc(c.name)}</button>
-        <button class="btn btn-secondary" style="flex:1" data-action="assign-quest-all" data-i="${i}">À tous</button>
+        <button class="btn btn-primary" style="flex:1" data-action="assign-quest" data-i="${i}">${esc(t('ui.templates.assignTo', { name: c.name }))}</button>
+        <button class="btn btn-secondary" style="flex:1" data-action="assign-quest-all" data-i="${i}">${esc(t('ui.templates.assignAll'))}</button>
       </div>
-    </div>`).join('') || '<p class="text-muted" style="font-size:13px">Aucun modèle. Crée-en un ci-dessous.</p>'}
+    </div>`).join('') || `<p class="text-muted" style="font-size:13px">${esc(t('ui.templates.none'))}</p>`}
     <div class="card elev-sm" style="gap:8px">
-      <div class="card-title" style="font-size:14px">+ Nouveau modèle</div>
-      <div class="field" style="margin:0"><label>Nom</label><input class="input" id="qd-name" placeholder="Ex : Sortir la poubelle"></div>
+      <div class="card-title" style="font-size:14px">${esc(t('ui.templates.new'))}</div>
+      <div class="field" style="margin:0"><label>${esc(t('ui.templates.name'))}</label><input class="input" id="qd-name" placeholder="${esc(t('ui.templates.namePlaceholder'))}"></div>
       <div style="display:flex;gap:8px">
-        <div class="field" style="margin:0;flex:1"><label>XP</label><input class="input" id="qd-xp" type="number" min="1" placeholder="Ex : 15"></div>
-        <div class="field" style="margin:0;flex:1"><label>Or 🪙</label><input class="input" id="qd-gold" type="number" min="0" placeholder="Ex : 7"></div>
+        <div class="field" style="margin:0;flex:1"><label>XP</label><input class="input" id="qd-xp" type="number" min="1" placeholder="${esc(t('ui.common.example', { value: 15 }))}"></div>
+        <div class="field" style="margin:0;flex:1"><label>${esc(t('ui.common.goldLabel'))}</label><input class="input" id="qd-gold" type="number" min="0" placeholder="${esc(t('ui.common.example', { value: 7 }))}"></div>
       </div>
-      <div class="field" style="margin:0"><label>Fréquence</label><select class="input" id="qd-freq" style="width:100%"><option value="unique">Tâche unique 🎯</option><option value="daily" selected>Quotidienne 📅</option><option value="weekly">Hebdomadaire 📆</option><option value="monthly">Mensuelle 🗓️</option></select></div>
-      <button class="btn btn-secondary btn-block" data-action="add-quest-def">Enregistrer le modèle</button>
+      <div class="field" style="margin:0"><label>${esc(t('ui.quests.frequency'))}</label><select class="input" id="qd-freq" style="width:100%">${freqOptions()}</select></div>
+      <button class="btn btn-secondary btn-block" data-action="add-quest-def">${esc(t('ui.templates.save'))}</button>
     </div>
   </div>`;
 }
@@ -1250,39 +1253,39 @@ function screenSanctions() {
 
   const pending = requests.filter(r => r && r.status === 'pending');
   return `
-  <div style="padding:22px 20px 4px"><h2 style="margin:0;font-size:22px">Boutique &amp; sanctions</h2></div>
+  <div style="padding:22px 20px 4px"><h2 style="margin:0;font-size:22px">${esc(t('ui.parentShop.title'))}</h2></div>
   ${pending.map(r => {
     const qi = requests.indexOf(r);
     return `
     <div style="margin:14px 20px 4px;padding:12px 14px;border-radius:var(--radius-md);background:var(--tint-accent);display:flex;align-items:center;gap:10px">
       <span style="font-size:18px">🛒</span>
-      <div style="flex:1;font-size:13px;color:var(--color-accent-800)"><strong>${esc(r.child)}</strong> veut acheter : ${esc(r.name)} (${esc(r.cost)} 🪙)</div>
+      <div style="flex:1;font-size:13px;color:var(--color-accent-800)">${t('ui.parentShop.wantsToBuy', { child: `<strong>${esc(r.child)}</strong>`, name: esc(r.name), cost: esc(r.cost) })}</div>
     </div>
     <div style="display:flex;gap:8px;padding:8px 20px 4px">
-      <button class="btn btn-primary" style="flex:1" data-action="approve" data-i="${qi}">Approuver</button>
-      <button class="btn btn-secondary" style="flex:1" data-action="refuse" data-i="${qi}">Refuser</button>
+      <button class="btn btn-primary" style="flex:1" data-action="approve" data-i="${qi}">${esc(t('ui.parentShop.approve'))}</button>
+      <button class="btn btn-secondary" style="flex:1" data-action="refuse" data-i="${qi}">${esc(t('ui.common.refuse'))}</button>
     </div>`;
   }).join('')}
-  <div style="padding:20px 20px 8px" class="kicker">Sanctions</div>
+  <div style="padding:20px 20px 8px" class="kicker">${esc(t('ui.sanctions.title'))}</div>
   <div style="padding:0 20px 8px">
     ${childSeg()}
     <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">
       ${sanctions.map((s, i) => {
         const c = child();
-        const childName = c ? esc(c.name) : 'Enfant';
+        const childName = c ? c.name : t('ui.sanctions.child');
         return `
       <div class="card elev-sm" style="flex-direction:row;align-items:center;gap:10px;padding:10px 14px">
         <div style="flex:1;font-size:14px">${esc(s.name)} <span class="tag tag-accent">-${s.gold} 🪙</span></div>
-        <button class="btn btn-primary" data-action="apply-sanction" data-i="${i}">Appliquer à ${childName}</button>
-        <button class="btn btn-icon btn-ghost" data-action="del-sanction-def" data-i="${i}" aria-label="Supprimer">✕</button>
+        <button class="btn btn-primary" data-action="apply-sanction" data-i="${i}">${esc(t('ui.sanctions.applyTo', { name: childName }))}</button>
+        <button class="btn btn-icon btn-ghost" data-action="del-sanction-def" data-i="${i}" aria-label="${esc(t('ui.common.delete'))}">✕</button>
       </div>`;
-      }).join('') || '<p class="text-muted" style="font-size:13px">Aucune sanction dans la liste.</p>'}
+      }).join('') || `<p class="text-muted" style="font-size:13px">${esc(t('ui.sanctions.none'))}</p>`}
     </div>
     <div class="card elev-sm" style="gap:8px;margin-top:10px">
-      <div class="card-title" style="font-size:14px">+ Ajouter à la liste</div>
-      <div class="field" style="margin:0"><label>Motif</label><input class="input" id="sanction-motif" placeholder="Ex : Croix de conduite à l'école"></div>
-      <div class="field" style="margin:0"><label>Or retiré 🪙</label><input class="input" id="sanction-pts" type="number" min="1" placeholder="Ex : 10"></div>
-      <button class="btn btn-secondary btn-block" data-action="add-sanction-def">Ajouter la sanction</button>
+      <div class="card-title" style="font-size:14px">${esc(t('ui.sanctions.new'))}</div>
+      <div class="field" style="margin:0"><label>${esc(t('ui.sanctions.reason'))}</label><input class="input" id="sanction-motif" placeholder="${esc(t('ui.sanctions.reasonPlaceholder'))}"></div>
+      <div class="field" style="margin:0"><label>${esc(t('ui.sanctions.gold'))}</label><input class="input" id="sanction-pts" type="number" min="1" placeholder="${esc(t('ui.common.example', { value: 10 }))}"></div>
+      <button class="btn btn-secondary btn-block" data-action="add-sanction-def">${esc(t('ui.sanctions.add'))}</button>
     </div>
     ${(() => {
       const c = child();
@@ -1293,63 +1296,63 @@ function screenSanctions() {
     })()}
   </div>
   ${state.proposals.some(p => p.status === 'pending') ? `
-  <div style="padding:16px 20px 8px" class="kicker">Propositions à valider</div>
+  <div style="padding:16px 20px 8px" class="kicker">${esc(t('ui.proposals.title'))}</div>
   <div style="padding:0 20px 8px;display:flex;flex-direction:column;gap:8px">
     ${state.proposals.map((p, i) => p.status !== 'pending' ? '' : `
     <div class="card elev-sm" style="gap:8px">
       ${p.type === 'quest' ? `
-      <div style="font-size:13px"><strong>${esc(p.child)}</strong> propose une quête : 💡 ${esc(p.name)}</div>
+      <div style="font-size:13px">${t('ui.proposals.quest', { child: `<strong>${esc(p.child)}</strong>`, name: esc(p.name) })}</div>
       <div style="display:flex;gap:8px">
-        <div class="field" style="margin:0;flex:1"><label>XP</label><input class="input quest-xp-${i}" type="number" min="1" value="10" placeholder="Ex : 25"></div>
-        <div class="field" style="margin:0;flex:1"><label>Or 🪙</label><input class="input quest-gold-${i}" type="number" min="0" value="5" placeholder="Ex : 10"></div>
+        <div class="field" style="margin:0;flex:1"><label>XP</label><input class="input quest-xp-${i}" type="number" min="1" value="10" placeholder="${esc(t('ui.common.example', { value: 25 }))}"></div>
+        <div class="field" style="margin:0;flex:1"><label>${esc(t('ui.common.goldLabel'))}</label><input class="input quest-gold-${i}" type="number" min="0" value="5" placeholder="${esc(t('ui.common.example', { value: 10 }))}"></div>
       </div>
       <div style="display:flex;gap:8px">
-        <button class="btn btn-primary" style="flex:1" data-action="approve-quest-proposal" data-i="${i}">Accepter</button>
-        <button class="btn btn-secondary" style="flex:1" data-action="refuse-proposal" data-i="${i}">Refuser</button>
+        <button class="btn btn-primary" style="flex:1" data-action="approve-quest-proposal" data-i="${i}">${esc(t('ui.proposals.accept'))}</button>
+        <button class="btn btn-secondary" style="flex:1" data-action="refuse-proposal" data-i="${i}">${esc(t('ui.common.refuse'))}</button>
       </div>
       ` : `
-      <div style="font-size:13px"><strong>${esc(p.child)}</strong> propose : 💡 ${esc(p.name)} <span class="tag tag-outline">proposé : ${esc(p.cost)} 🪙</span></div>
+      <div style="font-size:13px">${t('ui.proposals.reward', { child: `<strong>${esc(p.child)}</strong>`, name: esc(p.name) })} <span class="tag tag-outline">${esc(t('ui.proposals.proposedCost', { cost: p.cost }))}</span></div>
       <div style="display:flex;gap:8px">
-        <div class="field" style="margin:0;flex:1"><label>Prix 🪙</label><input class="input reward-cost-${i}" type="number" min="1" value="${esc(p.cost)}"></div>
-        <div class="field" style="margin:0;flex:1"><label>Niveau requis</label><input class="input reward-lvl-${i}" type="number" min="1" value="1"></div>
+        <div class="field" style="margin:0;flex:1"><label>${esc(t('ui.proposals.price'))}</label><input class="input reward-cost-${i}" type="number" min="1" value="${esc(p.cost)}"></div>
+        <div class="field" style="margin:0;flex:1"><label>${esc(t('ui.rewards.level'))}</label><input class="input reward-lvl-${i}" type="number" min="1" value="1"></div>
       </div>
       <div style="display:flex;gap:8px">
-        <button class="btn btn-primary" style="flex:1" data-action="approve-proposal" data-i="${i}">Accepter</button>
-        <button class="btn btn-secondary" style="flex:1" data-action="refuse-proposal" data-i="${i}">Refuser</button>
+        <button class="btn btn-primary" style="flex:1" data-action="approve-proposal" data-i="${i}">${esc(t('ui.proposals.accept'))}</button>
+        <button class="btn btn-secondary" style="flex:1" data-action="refuse-proposal" data-i="${i}">${esc(t('ui.common.refuse'))}</button>
       </div>
       `}
     </div>`).join('')}
   </div>` : ''}
-  <div style="padding:16px 20px 8px" class="kicker">Articles de la boutique</div>
+  <div style="padding:16px 20px 8px" class="kicker">${esc(t('ui.rewards.title'))}</div>
   <div style="padding:0 20px 24px;display:flex;flex-direction:column;gap:8px">
     ${state.rewards.map((r, i) => `
     <div class="reward-row">
     <div style="display:flex;align-items:center;justify-content:space-between">
       <span style="font-size:14px">${r.icon} ${esc(r.name)}</span>
-      <div style="display:flex;align-items:center;gap:6px"><span class="tag tag-outline">${r.cost} 🪙</span><span class="tag tag-neutral">Niv. ${r.lvl}</span><button class="btn btn-icon btn-ghost" data-action="del-reward" data-i="${i}" aria-label="Supprimer">✕</button></div>
+      <div style="display:flex;align-items:center;gap:6px"><span class="tag tag-outline">${r.cost} 🪙</span><span class="tag tag-neutral">${esc(t('ui.rewards.lvl', { level: r.lvl }))}</span><button class="btn btn-icon btn-ghost" data-action="del-reward" data-i="${i}" aria-label="${esc(t('ui.common.delete'))}">✕</button></div>
     </div>
-    ${state.children.length ? `<details style="margin:4px 0 6px;font-size:13px"><summary style="cursor:pointer;color:var(--color-text-muted)">Par enfant${r.childIds?.length ? ` · réservé à ${esc(state.children.filter(k => r.childIds.includes(k.id)).map(k => k.name).join(', '))}` : ''}${Object.keys(r.prices || {}).length ? ' · prix propres' : ''}</summary>
+    ${state.children.length ? `<details style="margin:4px 0 6px;font-size:13px"><summary style="cursor:pointer;color:var(--color-text-muted)">${esc(t('ui.rewards.perChild'))}${r.childIds?.length ? ` · ${esc(t('ui.rewards.reservedFor', { names: state.children.filter(k => r.childIds.includes(k.id)).map(k => k.name).join(', ') }))}` : ''}${Object.keys(r.prices || {}).length ? ` · ${esc(t('ui.rewards.ownPrices'))}` : ''}</summary>
       <div style="display:flex;flex-direction:column;gap:6px;padding:8px 0">
         ${state.children.map(k => `
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
           <span style="flex:1;min-width:70px">${esc(k.name)}</span>
-          <input class="input" style="width:90px" type="number" min="1" inputmode="numeric" data-price-child="${esc(k.id)}" placeholder="${r.cost}" value="${r.prices?.[k.id] ?? ''}" aria-label="Prix pour ${esc(k.name)}">
-          <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" data-only-child="${esc(k.id)}"${r.childIds?.includes(k.id) ? ' checked' : ''}>Réservé</label>
+          <input class="input" style="width:90px" type="number" min="1" inputmode="numeric" data-price-child="${esc(k.id)}" placeholder="${r.cost}" value="${r.prices?.[k.id] ?? ''}" aria-label="${esc(t('ui.rewards.priceFor', { name: k.name }))}">
+          <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" data-only-child="${esc(k.id)}"${r.childIds?.includes(k.id) ? ' checked' : ''}>${esc(t('ui.rewards.reserved'))}</label>
         </div>`).join('')}
-        <p class="text-muted" style="margin:0;font-size:12px">Prix vide = prix commun (${r.cost} 🪙). Aucun « Réservé » coché = visible par tous.</p>
-        <button class="btn btn-secondary btn-block" data-action="save-reward-kids" data-i="${i}">Enregistrer</button>
+        <p class="text-muted" style="margin:0;font-size:12px">${esc(t('ui.rewards.perChildHelp', { cost: r.cost }))}</p>
+        <button class="btn btn-secondary btn-block" data-action="save-reward-kids" data-i="${i}">${esc(t('ui.common.save'))}</button>
       </div>
     </details>` : ''}
     </div>`).join('')}
     <div class="card elev-sm" style="gap:8px;margin-top:6px">
-      <div class="field" style="margin:0"><label>Nouvel article</label><input class="input" id="new-reward-name" placeholder="Ex : 🚲 Sortie vélo"></div>
+      <div class="field" style="margin:0"><label>${esc(t('ui.rewards.new'))}</label><input class="input" id="new-reward-name" placeholder="${esc(t('ui.rewards.namePlaceholder'))}"></div>
       <div style="display:flex;gap:8px">
-        <div class="field" style="margin:0;flex:1"><label>Prix en or 🪙</label><input class="input" id="new-reward-cost" type="number" min="1" placeholder="Ex : 60"></div>
-        <div class="field" style="margin:0;flex:1"><label>Niveau requis</label><input class="input" id="new-reward-lvl" type="number" min="1" placeholder="Ex : 2"></div>
+        <div class="field" style="margin:0;flex:1"><label>${esc(t('ui.rewards.cost'))}</label><input class="input" id="new-reward-cost" type="number" min="1" placeholder="${esc(t('ui.common.example', { value: 60 }))}"></div>
+        <div class="field" style="margin:0;flex:1"><label>${esc(t('ui.rewards.level'))}</label><input class="input" id="new-reward-lvl" type="number" min="1" placeholder="${esc(t('ui.common.example', { value: 2 }))}"></div>
       </div>
-      ${state.children.length ? `<div style="font-size:13px">Réservé à (aucun = tous) :</div>
+      ${state.children.length ? `<div style="font-size:13px">${esc(t('ui.rewards.reservedTo'))}</div>
       <div style="display:flex;gap:10px;flex-wrap:wrap">${state.children.map(k => `<label style="display:flex;align-items:center;gap:4px;font-size:14px"><input type="checkbox" name="new-reward-child" value="${esc(k.id)}">${esc(k.name)}</label>`).join('')}</div>` : ''}
-      <button class="btn btn-secondary btn-block" data-action="add-reward">+ Ajouter un article</button>
+      <button class="btn btn-secondary btn-block" data-action="add-reward">${esc(t('ui.rewards.add'))}</button>
     </div>
   </div>`;
 }
@@ -1357,8 +1360,8 @@ function screenSanctions() {
 let gradeFix = null;   // {id, grade, err}: correction refusée, affichée sur la carte « À valider »
 let gradeEdit = null;  // {id, grade?, err?}: correction d'une note déjà validée, ouverte sur la carte « Approuvées »
 let gradeFilter = { child: '', subject: '' };   // filtres de l'onglet Notes: état client, non persisté
-const fmt20 = n => String(Math.round(n * 10) / 10).replace('.', ',');
-const gradeDate = r => { const t = r.approvedAt ?? r.submittedAt; return t ? new Date(t).toLocaleDateString('fr-FR') : ''; };
+const fmt20 = n => I18n.fmtNumber(Math.round(n * 10) / 10, { useGrouping: false });
+const gradeDate = r => { const t = r.approvedAt ?? r.submittedAt; return t ? I18n.fmtDate(t, { day: '2-digit', month: '2-digit', year: 'numeric' }) : ''; };
 function screenGrades() {
   if (state) normalizeFamilyData(state);
   let grades = state.gradeRequests;
@@ -1376,21 +1379,21 @@ function screenGrades() {
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
           <div style="min-width:0">
             <div class="card-title" style="font-size:15px;overflow-wrap:anywhere">${esc(r.subject)}</div>
-            <div style="font-size:12px;color:var(--color-text-muted);overflow-wrap:anywhere">${esc(gradeDate(r))} - Note: ${esc(r.grade)}</div>
+            <div style="font-size:12px;color:var(--color-text-muted);overflow-wrap:anywhere">${esc(t('ui.parentGrades.dateGrade', { date: gradeDate(r), grade: r.grade }))}</div>
           </div>
           <span class="tag tag-accent" style="white-space:nowrap">${esc(r.gold)} 🪙</span>
         </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px">
-          <label for="grade-note-${esc(r.id)}" style="color:var(--color-text-muted)">Note:</label>
+          <label for="grade-note-${esc(r.id)}" style="color:var(--color-text-muted)">${esc(t('ui.parentGrades.gradeLabel'))}</label>
           <input id="grade-note-${esc(r.id)}" class="input" inputmode="decimal" value="${esc(gradeFix && gradeFix.id === r.id ? gradeFix.grade : r.grade)}" style="width:90px;padding:4px;font-size:16px">
-          <label for="grade-gold-${esc(r.id)}" style="color:var(--color-text-muted)">Or à attribuer:</label>
+          <label for="grade-gold-${esc(r.id)}" style="color:var(--color-text-muted)">${esc(t('ui.parentGrades.goldLabel'))}</label>
           <input type="number" id="grade-gold-${esc(r.id)}" class="input" value="${esc(r.gold)}" min="0" style="width:60px;padding:4px;font-size:16px">
           <span>🪙</span>
         </div>
         ${gradeFix && gradeFix.id === r.id ? `<p class="grade-error" role="alert" style="margin:0;color:var(--color-accent-700);font-size:13px;overflow-wrap:anywhere">${esc(gradeFix.err)}</p>` : ''}
         <div style="display:flex;gap:8px">
-          ${r.id ? `<button class="btn btn-primary" style="flex:1" data-action="approve-grade" data-id="${esc(r.id)}">Approuver</button>
-          <button class="btn btn-secondary" style="flex:1" data-action="refuse-grade" data-id="${esc(r.id)}">Refuser</button>` : '<span class="text-muted" style="font-size:13px">Synchronisation en cours… (réessaie dans quelques secondes)</span>'}
+          ${r.id ? `<button class="btn btn-primary" style="flex:1" data-action="approve-grade" data-id="${esc(r.id)}">${esc(t('ui.parentShop.approve'))}</button>
+          <button class="btn btn-secondary" style="flex:1" data-action="refuse-grade" data-id="${esc(r.id)}">${esc(t('ui.common.refuse'))}</button>` : `<span class="text-muted" style="font-size:13px">${esc(t('ui.parentGrades.syncing'))}</span>`}
         </div>
       </div>`;
   const doneCard = (r, cls, mark) => `
@@ -1398,46 +1401,46 @@ function screenGrades() {
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
           <div style="min-width:0">
             <div class="card-title" style="font-size:15px;overflow-wrap:anywhere">${esc(r.subject)}</div>
-            <div style="font-size:12px;color:var(--color-text-muted);overflow-wrap:anywhere">${esc(gradeDate(r))} - Note: ${esc(r.grade)}${r.submittedGrade != null ? ` (soumise: ${esc(r.submittedGrade)})` : ''}</div>
+            <div style="font-size:12px;color:var(--color-text-muted);overflow-wrap:anywhere">${esc(t(r.submittedGrade != null ? 'ui.parentGrades.dateGradeSubmitted' : 'ui.parentGrades.dateGrade', { date: gradeDate(r), grade: r.grade, submitted: r.submittedGrade }))}</div>
           </div>
           <span class="tag tag-accent" style="white-space:nowrap">${esc(r.gold)} 🪙 ${mark}</span>
         </div>
-        ${cls !== 'grade-approved' || !r.id ? '' : gradeEdit?.id !== r.id ? `<button class="btn btn-ghost" style="align-self:flex-start" data-action="edit-grade" data-id="${esc(r.id)}">✏️ Modifier</button>` : `
+        ${cls !== 'grade-approved' || !r.id ? '' : gradeEdit?.id !== r.id ? `<button class="btn btn-ghost" style="align-self:flex-start" data-action="edit-grade" data-id="${esc(r.id)}">${esc(t('ui.parentGrades.edit'))}</button>` : `
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px">
-          <label for="grade-edit-${esc(r.id)}" style="color:var(--color-text-muted)">Nouvelle note:</label>
+          <label for="grade-edit-${esc(r.id)}" style="color:var(--color-text-muted)">${esc(t('ui.parentGrades.newGrade'))}</label>
           <input id="grade-edit-${esc(r.id)}" class="input" value="${esc(gradeEdit.grade ?? r.grade ?? '')}" style="width:120px;padding:4px;font-size:16px">
         </div>
         ${gradeEdit.err ? `<p class="grade-error" role="alert" style="margin:0;color:var(--color-accent-700);font-size:13px;overflow-wrap:anywhere">${esc(gradeEdit.err)}</p>` : ''}
         <div style="display:flex;gap:8px">
-          <button class="btn btn-primary" style="flex:1" data-action="save-grade-edit" data-id="${esc(r.id)}">Enregistrer</button>
-          <button class="btn btn-secondary" style="flex:1" data-action="cancel-grade-edit" data-id="${esc(r.id)}">Annuler</button>
+          <button class="btn btn-primary" style="flex:1" data-action="save-grade-edit" data-id="${esc(r.id)}">${esc(t('ui.common.save'))}</button>
+          <button class="btn btn-secondary" style="flex:1" data-action="cancel-grade-edit" data-id="${esc(r.id)}">${esc(t('ui.common.cancel'))}</button>
         </div>`}
       </div>`;
   const section = s => `
     <section class="grade-section" style="display:flex;flex-direction:column;gap:10px">
       <div class="grade-head" style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap">
         <h3 class="grade-name" style="margin:0;font-size:18px;overflow-wrap:anywhere;min-width:0">${esc(s.child)}</h3>
-        <span style="font-size:13px;color:var(--color-text-muted)">${s.avg == null ? 'Moyenne —' : `Moyenne ${fmt20(s.avg)}/20`} · ${s.count} note${s.count > 1 ? 's' : ''}${s.pending ? ` · ${s.pending} à valider` : ''}</span>
+        <span style="font-size:13px;color:var(--color-text-muted)">${esc([s.avg == null ? t('ui.parentGrades.noAverage') : t('ui.parentGrades.average', { avg: fmt20(s.avg) }), t('ui.parentGrades.count', { n: s.count }), ...(s.pending ? [t('ui.parentGrades.pendingCount', { n: s.pending })] : [])].join(' · '))}</span>
       </div>
       ${s.bySubject.length ? `<div class="grade-subjects" style="font-size:13px;overflow-wrap:anywhere">${s.bySubject.map(b => `${esc(b.subject)} ${b.avg == null ? '—' : fmt20(b.avg)}`).join(' · ')}</div>` : ''}
-      ${s.pendingList.length ? `<div><div class="kicker" style="margin-bottom:10px">À valider (${s.pendingList.length})</div>${s.pendingList.map(pendingCard).join('')}</div>` : ''}
-      ${s.approvedList.length ? `<div><div class="kicker" style="margin-bottom:10px">Approuvées ✅ (${s.approvedList.length})</div>${s.approvedList.map(r => doneCard(r, 'grade-approved', '✓')).join('')}</div>` : ''}
-      ${s.refusedList.length ? `<details class="grade-refused"><summary class="kicker" style="cursor:pointer;margin-bottom:10px">Refusées (${s.refusedList.length})</summary>${s.refusedList.map(r => doneCard(r, '', '✗')).join('')}</details>` : ''}
-      ${!s.pendingList.length && !s.approvedList.length && !s.refusedList.length ? '<p class="text-muted" style="margin:0;font-size:13px">Aucune note</p>' : ''}
+      ${s.pendingList.length ? `<div><div class="kicker" style="margin-bottom:10px">${esc(t('ui.parentGrades.toApprove', { count: s.pendingList.length }))}</div>${s.pendingList.map(pendingCard).join('')}</div>` : ''}
+      ${s.approvedList.length ? `<div><div class="kicker" style="margin-bottom:10px">${esc(t('ui.parentGrades.approved', { count: s.approvedList.length }))}</div>${s.approvedList.map(r => doneCard(r, 'grade-approved', '✓')).join('')}</div>` : ''}
+      ${s.refusedList.length ? `<details class="grade-refused"><summary class="kicker" style="cursor:pointer;margin-bottom:10px">${esc(t('ui.parentGrades.refused', { count: s.refusedList.length }))}</summary>${s.refusedList.map(r => doneCard(r, '', '✗')).join('')}</details>` : ''}
+      ${!s.pendingList.length && !s.approvedList.length && !s.refusedList.length ? `<p class="text-muted" style="margin:0;font-size:13px">${esc(t('ui.parentGrades.none'))}</p>` : ''}
     </section>`;
 
   return `
   <div style="padding:22px 20px 4px">
-    <h2 style="margin:0;font-size:22px">Notes 📘</h2>
+    <h2 style="margin:0;font-size:22px">${esc(t('ui.parentGrades.title'))}</h2>
   </div>
   <div style="padding:16px 20px;display:flex;flex-direction:column;gap:18px;flex:1;overflow:auto">
-    ${kids.length > 1 ? `<div class="grade-chips" style="display:flex;gap:8px;flex-wrap:wrap">${chipBtn('', 'Tous', all.reduce((n, s) => n + s.pending, 0))}${all.map(s => chipBtn(s.child, s.child, s.pending)).join('')}</div>` : ''}
-    <div class="field" style="margin:0"><label for="grade-subject-filter">Matière</label>
-      <select id="grade-subject-filter" class="input" style="font-size:16px"><option value="">Toutes les matières</option>${subs.map(m => `<option value="${esc(m)}"${m === gradeFilter.subject ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></div>
+    ${kids.length > 1 ? `<div class="grade-chips" style="display:flex;gap:8px;flex-wrap:wrap">${chipBtn('', t('ui.parentGrades.all'), all.reduce((n, s) => n + s.pending, 0))}${all.map(s => chipBtn(s.child, s.child, s.pending)).join('')}</div>` : ''}
+    <div class="field" style="margin:0"><label for="grade-subject-filter">${esc(t('ui.parentGrades.subject'))}</label>
+      <select id="grade-subject-filter" class="input" style="font-size:16px"><option value="">${esc(t('ui.parentGrades.allSubjects'))}</option>${subs.map(m => `<option value="${esc(m)}"${m === gradeFilter.subject ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></div>
     ${grades.length ? sections.map(section).join('') : `
     <div style="padding:40px 20px;text-align:center;color:var(--color-text-muted)">
       <div style="font-size:32px;margin-bottom:10px">📘</div>
-      <p>Aucune note soumise pour le moment</p>
+      <p>${esc(t('ui.parentGrades.empty'))}</p>
     </div>`}
   </div>`;
 }
@@ -2028,7 +2031,7 @@ const xsColors = () => {
 };
 // "16/20", "15,5", "8/10", "TB" → note sur 20 (même règle que le serveur, tableau d'appréciations de la famille); null si illisible
 function on20(g) { const r = Grades.parseGrade(g, state?.gradeScale); return r.ok ? r.value20 : null; }
-const xsDay = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '—';
+const xsDay = d => d ? I18n.fmtDate(d + 'T00:00:00', { day: 'numeric', month: 'short' }) : '—';
 const xsBox = (label, value, color = 'var(--color-accent-800)') =>
   `<div class="card elev-sm xs-box"><div class="kicker">${label}</div><div class="xs-num" style="color:${color}">${value}</div></div>`;
 const xsFreq = f => xsBox('Fréquence', `${f?.perWeek ?? 0}<small>/sem</small> · ${f?.perMonth ?? 0}<small>/mois</small>`, 'var(--color-text)');
@@ -2316,20 +2319,20 @@ const ACTIONS = {
   },
   'del-task': el => { child().tasks.splice(+el.dataset.i, 1); },
   'remind-task': async el => {
-    const c = child(), t = c.tasks[+el.dataset.i];
+    const c = child(), task = c.tasks[+el.dataset.i];
     try {
-      const r = await api('remindQuest', { familyId: state.id, childId: c.id, taskId: t.id });
-      flash(r.sent ? `🔔 Rappel envoyé à ${c.name}` : `🔕 ${c.name} n'a pas activé les notifications`);
+      const r = await api('remindQuest', { familyId: state.id, childId: c.id, taskId: task.id });
+      flash(t(r.sent ? 'ui.task.reminderSent' : 'ui.task.reminderNoPush', { name: c.name }));
     }
     catch (e) { flash('⚠️ ' + e); }
   },
   'add-reminder': () => {
     const days = [...document.querySelectorAll('input[name="rem-day"]:checked')].map(e => +e.value);
     const time = val('rem-time');
-    if (!days.length || !time) return alert('Choisis au moins un jour et une heure.');
+    if (!days.length || !time) return alert(t('ui.reminders.daysRequired'));
     const r = { id: `rem-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, childId: val('rem-child'), days, time, enabled: true };
     const q = val('rem-quest');
-    if (q && !state.children.find(k => k.id === r.childId)?.tasks?.some(t => t.name === q)) return alert('Cette quête n\'appartient pas à cet enfant.');
+    if (q && !state.children.find(k => k.id === r.childId)?.tasks?.some(t => t.name === q)) return alert(t('ui.reminders.wrongQuest'));
     if (q) r.questName = q;
     (state.reminders ||= []).push(r);
   },
@@ -2338,14 +2341,14 @@ const ACTIONS = {
   'del-reminder': el => { const [r] = state.reminders.splice(+el.dataset.i, 1); if (r) (state.remindersDeleted ||= []).push(r.id); },
   'save-event': () => {
     const name = val('ev-name').trim(), start = val('ev-start'), end = val('ev-end');
-    if (!name || !start || !end) return alert('Nom et dates requis.');
-    if (start > end) return alert('La date de fin doit suivre la date de début.');
+    if (!name || !start || !end) return alert(t('ui.events.required'));
+    if (start > end) return alert(t('ui.events.endBeforeStart'));
     const ev = { id: eventEdit || `ev-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, name, start, end, xpMult: +val('ev-xp'), goldMult: +val('ev-gold') };
     const childIds = [...document.querySelectorAll('input[name="ev-child"]:checked')].map(e => e.value);
     if (childIds.length) ev.childIds = childIds;
     state.events ||= [];
     const i = state.events.findIndex(x => x.id === ev.id);
-    if (i < 0 && state.events.length >= 20) return alert('20 événements au maximum: supprimez-en un d\'abord.');
+    if (i < 0 && state.events.length >= 20) return alert(t('ui.events.tooMany', { max: 20 }));
     if (i >= 0) state.events[i] = ev; else state.events.push(ev);
     eventEdit = null;
   },
@@ -2356,7 +2359,7 @@ const ACTIONS = {
   'add-task': () => {
     const name = val('new-task-name'), xp = parseInt(val('new-task-xp'), 10), gold = parseInt(val('new-task-gold') || '0', 10);
     const frequency = document.getElementById('new-task-freq').value || 'daily';
-    if (!name || !(xp > 0) || !(gold >= 0)) return alert('Nom et XP (> 0) requis.');
+    if (!name || !(xp > 0) || !(gold >= 0)) return alert(t('ui.quests.required'));
     child().tasks.push({ id: 'task-' + Math.random().toString(36).substring(2, 10), icon: '⭐', name, xp, gold, done: false, completedAt: null, frequency });
     document.getElementById('new-task-name').value = '';
     document.getElementById('new-task-xp').value = '';
@@ -2370,7 +2373,7 @@ const ACTIONS = {
   'add-quest-def': () => {
     const name = val('qd-name'), xp = parseInt(val('qd-xp'), 10), gold = parseInt(val('qd-gold') || '0', 10);
     const frequency = document.getElementById('qd-freq').value || 'daily';
-    if (!name || !(xp > 0) || !(gold >= 0)) return alert('Nom et XP (> 0) requis.');
+    if (!name || !(xp > 0) || !(gold >= 0)) return alert(t('ui.quests.required'));
     // ponytail: generate ID immediately to prevent triplication on syncs (each sync was generating a new random ID)
     const id = 'quest-' + Math.random().toString(36).substring(2, 10);
     state.questList.push({ id, icon: '⭐', name, xp, gold, frequency });
@@ -2476,7 +2479,7 @@ const ACTIONS = {
       const raw = inp.value.trim();
       if (!raw) return;
       const r = gradeReward(raw.split('/')[0]);
-      if (r === null) return alert(`Note invalide : « ${raw} » (attendu : 0 à 20)`);
+      if (r === null) return alert(t('ui.parentGrades.invalid', { grade: raw }));
       const g = child().grades[+inp.dataset.grade];
       g.grade = raw.includes('/') ? raw : `${raw}/20`;
       g.xp = r.xp; g.gold = r.gold;
@@ -2547,7 +2550,7 @@ const ACTIONS = {
   },
   'add-sanction-def': () => {
     const name = val('sanction-motif'), gold = parseInt(val('sanction-pts'), 10);
-    if (!name || !(gold > 0)) return alert('Motif et or (> 0) requis.');
+    if (!name || !(gold > 0)) return alert(t('ui.sanctions.required'));
     state.sanctionsList.push({ name, gold });
   },
   'del-sanction-def': el => { state.sanctionsList.splice(+el.dataset.i, 1); },
@@ -2646,7 +2649,7 @@ const ACTIONS = {
     if (!p) return;
     const xp = parseInt(document.querySelector(`.quest-xp-${i}`)?.value || '0', 10);
     const gold = parseInt(document.querySelector(`.quest-gold-${i}`)?.value || '0', 10);
-    if (!(xp > 0) || !(gold >= 0)) return alert('XP (> 0) et Or (≥ 0) requis.');
+    if (!(xp > 0) || !(gold >= 0)) return alert(t('ui.proposals.questRequired'));
     p.status = 'approved'; // statut, pas suppression (voir approve-proposal)
     state.questList = state.questList || [];
     const id = 'quest-' + Math.random().toString(36).substring(2, 10);
@@ -2661,7 +2664,7 @@ const ACTIONS = {
     const cost = parseInt(document.querySelector(`.reward-cost-${i}`)?.value, 10);
     const lvl = parseInt(document.querySelector(`.reward-lvl-${i}`)?.value, 10);
     const reward = Proposals.rewardFromProposal(p, { cost, lvl });
-    if (!reward) return alert('Prix (≥ 1) et niveau (≥ 1) requis.');
+    if (!reward) return alert(t('ui.proposals.rewardRequired'));
     p.status = 'approved'; // statut, pas suppression: le serveur ré-ajouterait une proposition retirée côté client
     state.rewards.push(reward);
     logAction('reward_approved', p.name, { child: p.child, cost, lvl, approver: me?.name });
@@ -2786,7 +2789,7 @@ const ACTIONS = {
   },
   'add-reward': () => {
     const name = val('new-reward-name'), cost = parseInt(val('new-reward-cost'), 10), lvl = parseInt(val('new-reward-lvl') || '1', 10);
-    if (!name || !(cost > 0) || !(lvl >= 1)) return alert('Nom, prix (> 0) et niveau (≥ 1) requis.');
+    if (!name || !(cost > 0) || !(lvl >= 1)) return alert(t('ui.rewards.required'));
     const childIds = [...document.querySelectorAll('input[name="new-reward-child"]:checked')].map(e => e.value);
     state.rewards.push({ id: 'reward-' + Math.random().toString(36).substring(2, 10), icon: '🎁', name, cost, lvl, ...(childIds.length ? { childIds } : {}) });
   },
@@ -2798,7 +2801,7 @@ const ACTIONS = {
     for (const inp of box.querySelectorAll('[data-price-child]')) {
       if (inp.value.trim() === '') continue;
       const v = parseInt(inp.value, 10);
-      if (!(v >= 1)) return alert('Prix (≥ 1) requis, ou vide pour le prix commun.');
+      if (!(v >= 1)) return alert(t('ui.rewards.priceRequired'));
       prices[inp.dataset.priceChild] = v;
     }
     const childIds = [...box.querySelectorAll('[data-only-child]:checked')].map(e => e.dataset.onlyChild);
