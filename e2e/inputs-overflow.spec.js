@@ -1,34 +1,5 @@
 import { test, expect, newFamily, parentLogin, childLogin, tab, settle, instrument, task } from './helpers.js';
-
-// Safari iOS donne aux champs natifs (heure, date, nombre, liste…) une largeur intrinsèque qui ignore width:100%.
-// Chromium ne le fait pas: on la simule par une feuille injectée avant chaque mesure.
-// « typique »: largeurs natives courantes; « pire cas »: plus large que l'écran, rend tout débordement mesurable.
-const PICKERS = 'input[type=time],input[type=date],input[type=datetime-local],input[type=month],input[type=week]';
-const SIMS = {
-  typique: `${PICKERS}{min-width:160px;-webkit-appearance:auto} input[type=number]{min-width:120px} select{min-width:140px}`,
-  'pire cas': `${PICKERS},input[type=number],select{min-width:400px;-webkit-appearance:auto}`,
-};
-
-// Chaque champ visible (hors case/radio/caché) tient dans la fenêtre et dans sa carte (ou son conteneur), police ≥ 16 px, pas de scroll horizontal.
-const audit = (page, screen, sim) => page.evaluate(([screen, css]) => {
-  let st = document.getElementById('ios-sim');
-  if (!st) { st = document.createElement('style'); st.id = 'ios-sim'; document.head.append(st); }
-  st.textContent = css;
-  document.querySelectorAll('details').forEach(d => { d.open = true; });
-  const W = window.innerWidth, bad = [];
-  const name = el => el.tagName.toLowerCase() + (el.id ? `#${el.id}` : '') + (el.type && el.tagName === 'INPUT' ? `[type=${el.type}]` : '')
-    + (el.className && !el.id ? `.${String(el.className).trim().split(/\s+/).join('.')}` : '') + (el.getAttribute('aria-label') ? `[aria-label="${el.getAttribute('aria-label')}"]` : '');
-  for (const el of document.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=hidden]), select, textarea')) {
-    if (!el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') continue;
-    const r = el.getBoundingClientRect(), n = `${screen}: ${name(el)}`;
-    const box = el.closest('.card, .topbar, .xs-filters') || el.parentElement, p = box.getBoundingClientRect();
-    if (r.left < -1 || r.right > W + 1) bad.push(`${n} dépasse la fenêtre (${Math.round(r.left)}→${Math.round(r.right)} / ${W})`);
-    if (r.left < p.left - 1 || r.right > p.right + 1) bad.push(`${n} dépasse son cadre ${box.className || box.tagName} (${Math.round(r.left)}→${Math.round(r.right)} / ${Math.round(p.left)}→${Math.round(p.right)})`);
-    if (parseFloat(getComputedStyle(el).fontSize) < 16) bad.push(`${n} police < 16 px`);
-  }
-  if (document.documentElement.scrollWidth > W) bad.push(`${screen}: scroll horizontal (${document.documentElement.scrollWidth} > ${W})`);
-  return bad;
-}, [screen, SIMS[sim]]);
+import { inputsAudit as audit, SIMS } from './audits.js';
 
 const T0 = Date.now();
 const fixture = fam => {

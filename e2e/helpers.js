@@ -27,18 +27,20 @@ export const settle = async (page) => {
 };
 export const DAY = 24 * 3600 * 1000;
 
-export async function api(request, action, body = {}, token) {
-  const res = await request.post('/api', { headers: token ? { Authorization: `Bearer ${token}` } : {}, data: { action, ...body } });
+export async function api(request, action, body = {}, token, lang) {
+  const headers = { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(lang ? { 'X-Lang': lang } : {}) };
+  const res = await request.post('/api', { headers, data: { action, ...body } });
   return { status: res.status(), body: await res.json() };
 }
 
 // Compte parent + famille isolés pour un test. `mutate(family)` prépare les données (enfants, tâches, boutique...).
-export async function newFamily(request, mutate = () => {}) {
+// `lang`: langue de l'inscription (contenus par défaut de la famille), français sinon.
+export async function newFamily(request, mutate = () => {}, { lang } = {}) {
   const id = ++n;
   const email = `e2e${id}-${Date.now()}@test.fr`;
   const password = 'test123';
   const familyName = `Fam${id}x${Date.now() % 100000}`;
-  const su = await api(request, 'signup', { email, password, name: 'Parent', familyName });
+  const su = await api(request, 'signup', { email, password, name: 'Parent', familyName }, null, lang);
   expect(su.status).toBe(200);
   const token = su.body.token;
   const family = su.body.families[0];

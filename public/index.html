@@ -1922,14 +1922,14 @@ function renderStatsCharts() {
     const maxCount = Math.max(1, ...statsData.topTasks.map(t => t.count));
     topTasksChart.innerHTML = `
       <div style="display:flex;flex-direction:column;gap:12px">
-        ${statsData.topTasks.map(t => {
-          const pct = (t.count / maxCount) * 100;
+        ${statsData.topTasks.map(x => {
+          const pct = (x.count / maxCount) * 100;
           return `
             <div>
               <div style="font-size:12px;margin-bottom:4px;display:flex;align-items:center;gap:6px">
-                <span>${t.icon}</span>
-                <span style="flex:1" dir="auto">${esc(t.name)}</span>
-                <span style="font-weight:bold;color:var(--color-accent-800)">${t.count}x</span>
+                <span>${esc(x.icon)}</span>
+                <span style="flex:1" dir="auto">${esc(x.name || t('ui.stats.noName'))}</span>
+                <span style="font-weight:bold;color:var(--color-accent-800)">${x.count}x</span>
               </div>
               <div style="width:100%;height:16px;background:var(--tint-neutral);border-radius:4px;overflow:hidden">
                 <div style="width:${pct}%;height:100%;background:var(--color-accent-2-500)"></div>
@@ -2668,7 +2668,7 @@ const ACTIONS = {
     state.gradeScale = rows.map(r => ({ labels: r.labels, value: +r.value }));
     scaleDraft = null; scaleDirty = true;
   },
-  'reset-scale': () => { state.gradeScale = structuredClone(Grades.DEFAULT_SCALE); scaleDraft = null; scaleErr = ''; scaleDirty = true; },
+  'reset-scale': () => { state.gradeScale = structuredClone(Grades.defaultScale(I18n.getLocale())); scaleDraft = null; scaleErr = ''; scaleDirty = true; },
   'propose-reward': () => {
     const name = val('proposal-name'), cost = parseInt(val('proposal-cost'), 10);
     if (!name || !(cost > 0)) return alert(t('ui.shop.ideaRequired'));

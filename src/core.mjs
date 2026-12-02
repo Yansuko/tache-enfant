@@ -221,6 +221,7 @@ export function newFamily(name, owner, lang = 'fr') {
       { icon: '🎪', name: t('seed.reward.themePark'), cost: 200, lvl: 4 },
     ],
     requests: [], gradeRequests: [], taskRequests: [],
+    ...(Grades.SCALES[lang] ? { gradeScale: structuredClone(Grades.SCALES[lang]) } : {}),
   };
 }
 
@@ -323,6 +324,7 @@ async function ensureSeed(store, lang = 'fr') {
     proposals: fam.proposals,
     sanctionsList: fam.sanctionsList,
     rewards: fam.rewards,
+    ...(fam.gradeScale ? { gradeScale: fam.gradeScale } : {}),
     requests: fam.requests,
     gradeRequests: fam.gradeRequests,
     taskRequests: fam.taskRequests,
@@ -441,6 +443,7 @@ async function signup(store, secret, b, lang) {
     proposals: fam.proposals,
     sanctionsList: fam.sanctionsList,
     rewards: fam.rewards,
+    ...(fam.gradeScale ? { gradeScale: fam.gradeScale } : {}),
     requests: fam.requests,
     gradeRequests: fam.gradeRequests,
     taskRequests: fam.taskRequests,
@@ -1078,6 +1081,7 @@ async function createFamily(store, email, b, lang) {
     proposals: fam.proposals,
     sanctionsList: fam.sanctionsList,
     rewards: fam.rewards,
+    ...(fam.gradeScale ? { gradeScale: fam.gradeScale } : {}),
     requests: fam.requests,
     gradeRequests: fam.gradeRequests,
     taskRequests: fam.taskRequests,
@@ -1644,7 +1648,7 @@ function aggregateTaskStats(child, period = 'week', entries = null) {
 
       history.push({ name: task.name, icon: task.icon || '⭐', xp: task.xp || 0, gold: task.gold || 0, at: task.completedAt });
       // Count task occurrences
-      const key = task.name || 'Sans nom';
+      const key = task.name || '';   // nom vide: libellé traduit par le client
       taskNameCounts[key] = (taskNameCounts[key] || 0) + 1;
     }
   }

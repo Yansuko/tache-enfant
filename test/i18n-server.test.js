@@ -218,7 +218,7 @@ describe('e-mails dans la langue du destinataire', () => {
     const A = await newParent('mailA');
     await api('setLanguage', { language: 'en' }, A.token);
     await api('invite', { familyId: A.family.id, email: 'newbie@x.com' }, A.token);
-    expect(emails.at(-1)).toMatchObject({ to: 'newbie@x.com', subject: `Invitation to the « ${A.familyName} » family` });
+    expect(emails.at(-1)).toMatchObject({ to: 'newbie@x.com', subject: `Invitation to join the “${A.familyName}” family` });
     const B = await newParent('mailB');                   // compte existant, sans langue → français
     await api('invite', { familyId: A.family.id, email: B.email }, A.token);
     expect(emails.at(-1).subject).toBe(`Invitation à la famille « ${A.familyName} »`);
