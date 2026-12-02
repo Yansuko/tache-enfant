@@ -88,6 +88,18 @@ async function getSecret(store) {
   return s.key;
 }
 
+// Au plus une demande de validation en attente par (enfant, quête): la plus ancienne reste. Une demande
+// approuvée/refusée/annulée n'est jamais retirée.
+export function dedupPendingTasks(list) {
+  const key = r => `${r.child}|${r.taskIndex}|${r.taskName}`;
+  const oldest = new Map();
+  for (const r of list) {
+    if (r?.status !== 'pending') continue;
+    const o = oldest.get(key(r));
+    if (!o || Number(r.submittedAt) < Number(o.submittedAt)) oldest.set(key(r), r);
+  }
+  return list.filter(r => r?.status !== 'pending' || oldest.get(key(r)) === r);
+}
 // Normalize family data: convert object-stored arrays (index-keyed objects from older data) to actual arrays
 function normalizeFamilyData(f) {
   if (!f || typeof f !== 'object') return f;
@@ -141,6 +153,7 @@ function normalizeFamilyData(f) {
         }
         return true;
       });
+      if (field === 'taskRequests') f[field] = dedupPendingTasks(f[field]);   // doublons déjà en base nettoyés à la lecture
       if (before !== f[field].length) {
         console.log(`[DEDUP] ${field}: ${before} → ${f[field].length}`, f[field].map(x => ({ id: x?.id, name: x?.name })));
       }
@@ -847,6 +860,7 @@ async function saveFamily(store, email, b) {
     console.log(`[SAVEFAMILY-MERGE-PROPOSALS-${saveId}] inc.proposals:`, JSON.stringify(inc.proposals.map(p => ({ name: p.name, child: p.child, status: p.status, type: p.type })) || []));
   }
   for (const k of ['requests', 'gradeRequests', 'taskRequests', 'proposals']) merged[k] = mergeById(cur[k], inc[k]);
+  merged.taskRequests = dedupPendingTasks(merged.taskRequests);   // copie périmée qui recoche une quête déjà en attente
   const kidIds = new Set(merged.children.map(c => c.id));
   if (isParent && Array.isArray(merged.rewards) && !merged.rewards.every(r => validShopFields(r, kidIds))) return err(400, 'api.shop.invalid');
   // Demande d'achat: le serveur fixe article et prix. Nouvelle demande `pending`: l'article est retrouvé par `rewardId`,
@@ -961,8 +975,9 @@ async function saveFamily(store, email, b) {
   }
   // L'enfant coche une quête -> les parents sont prévenus (une fois par demande, par id)
   const knownTaskRequests = new Set((cur.taskRequests || []).map(r => r?.id).filter(Boolean));
+  const keptTaskRequests = new Set(famPayload.taskRequests.map(r => r?.id));   // doublon écarté: pas de notification
   for (const r of inc.taskRequests || []) {
-    if (r?.id && r.status === 'pending' && !knownTaskRequests.has(r.id)) {
+    if (r?.id && r.status === 'pending' && !knownTaskRequests.has(r.id) && keptTaskRequests.has(r.id)) {
       await notifyParents(store, inc.id, ['push.task.request', { child: r.child, name: r.taskName }], ['push.task.requestBody', { xp: r.xp || 0, gold: r.gold || 0 }], '⏳', 'task-request', email);
     }
   }

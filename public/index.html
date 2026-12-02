@@ -793,6 +793,9 @@ async function persistFamily() {
         if (state.children && state.children[i]) {
           const localChild = state.children[i];
           mergedChild.tasks = Rollover.mergeValidations(remoteChild.tasks, localChild.tasks);
+          // quête cochée pendant l'envoi: sinon la coche est perdue alors que sa demande est gardée (l'enfant recoche → doublon)
+          const sentChild = (sent.children || []).find(c => c.id === localChild.id);
+          if (sentChild && localChild.id === remoteChild.id) mergedChild.tasks = rebaseList(mergedChild.tasks, sentChild.tasks, localChild.tasks);
         }
         mergedChildren.push(mergedChild);
       }
@@ -858,9 +861,10 @@ function rebaseList(server, sent, local) {
   const key = x => x?.id ?? JSON.stringify(x);
   const was = new Map(sent.map(x => [key(x), JSON.stringify(x)]));
   const now = new Map(local.map(x => [key(x), x]));
-  const changed = local.filter(x => was.get(key(x)) !== JSON.stringify(x));   // ajoutés ou modifiés localement
-  const drop = new Set([...was.keys()].filter(k => !now.has(k)).concat(changed.map(key)));
-  return [...server.filter(x => !drop.has(key(x))), ...changed];
+  const changed = new Map(local.filter(x => was.get(key(x)) !== JSON.stringify(x)).map(x => [key(x), x]));   // ajoutés ou modifiés localement
+  const out = server.filter(x => was.has(key(x)) ? now.has(key(x)) : true).map(x => changed.get(key(x)) ?? x);   // modifiés: à leur place
+  const have = new Set(out.map(key));
+  return [...out, ...[...changed.values()].filter(x => !have.has(key(x)))];
 }
 function stripUi(f) { const { role, tab, activeChild, memberInfo, ...rest } = f; return rest; }
 async function save() { return await persistFamily(); }
@@ -2337,6 +2341,10 @@ function onAuthed(r, rememberMe = false) {
 
 }
 
+// autres demandes en attente pour la même quête (anciennes données): annulées, sinon les valider créditerait plusieurs fois
+function settleDuplicates(req) {
+  for (const r of state.taskRequests || []) if (r !== req && r.status === 'pending' && r.child === req.child && r.taskIndex === req.taskIndex && r.taskName === req.taskName) r.status = 'cancelled';
+}
 const ACTIONS = {
   nav: el => { state.tab = el.dataset.tab; },
   'toggle-task': async (el) => {
@@ -2349,7 +2357,8 @@ const ACTIONS = {
     if (!t.done) {
       // Enfant coche la tâche → créer une demande de validation (pending)
       state.taskRequests = state.taskRequests || [];
-      state.taskRequests.push({
+      // idempotent: une demande déjà en attente pour cette quête suffit
+      if (!state.taskRequests.some(r => r.child === c.name && r.taskIndex === i && r.taskName === t.name && r.status === 'pending')) state.taskRequests.push({
         id: 'task_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8), child: c.name, taskIndex: i, taskName: t.name, xp: t.xp, gold: t.gold,
         status: 'pending', submittedAt: Date.now()
       });
@@ -2500,6 +2509,7 @@ const ACTIONS = {
       logAction('task_approved', req.taskName, { child: req.child }, 'failed');
     }
     req.status = 'approved';
+    settleDuplicates(req);
     // Set stats child index so parent will see this child's stats next
     if (found && childIndex >= 0) {
       statsChildIndex = childIndex;
@@ -2518,7 +2528,7 @@ const ACTIONS = {
       if (task) task.done = false;
       logAction('task_rejected', req.taskName, { child: req.child, rejector: me?.name });
     }
-    if (req) req.status = 'rejected';
+    if (req) { req.status = 'rejected'; settleDuplicates(req); }
     await save();
     render();
   },
