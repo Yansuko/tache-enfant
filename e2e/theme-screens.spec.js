@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { test, expect, settings, newFamily, parentLogin, childLogin, tab, settle, instrument, task, api, DAY } from './helpers.js';
+import { test, expect, settings, newFamily, parentLogin, childLogin, tab, questTab, unfoldQuests, settle, instrument, task, api, DAY } from './helpers.js';
 import { contrastAudit as audit } from './audits.js';
 
 // Tâche 4 V2: tous les écrans, en clair et en sombre à 375 px. Pour chaque texte visible: contraste WCAG ≥ 4,5:1
@@ -108,11 +108,20 @@ for (const [label, scheme] of Object.entries(MODES)) {
     // parent: tous les onglets, formulaires et éditeurs ouverts
     await parentLogin(page, f);
     await tab(page, 'Quêtes');
+    await unfoldQuests(page);                                   // sections repliées (« Terminées ») dépliées
     await check(page, 'parent-quetes');
+    await page.locator('[data-action="quest-add-toggle"]').click();
+    await check(page, 'parent-quetes-ajout', { at: '#quest-add-form' });
+    await questTab(page, 'Rappels');
     await check(page, 'parent-quetes-rappel', { at: '#rem-time' });
+    await questTab(page, 'Événements');
     await page.locator('[data-action="edit-event"]').first().click();
     await check(page, 'parent-quetes-evenement', { at: '#ev-name' });
+    await questTab(page, 'Modèles');
     await check(page, 'parent-quetes-modeles', { at: '#qd-name' });
+    await page.locator('.quest-tab:not([aria-selected="true"])').first().hover();
+    bad.push(...(await audit(page, 'survol onglet de section', '.quest-tab:hover')));
+    await questTab(page, 'Quêtes');
     // « À valider »: toutes les demandes (correction de note en erreur, propositions)
     await tab(page, 'À valider');
     await page.locator('#grade-note-p1').fill('abc');
@@ -188,7 +197,9 @@ for (const [label, scheme] of Object.entries(MODES)) {
     await still(kid);
     await childLogin(kid, f);
     await kid.locator('[data-action="ap-toggle"]').click();
+    await unfoldQuests(kid);
     await check(kid, 'enfant-quetes');
+    await check(kid, 'enfant-quetes-sections', { at: '.quest-group' });
     await check(kid, 'enfant-apparence', { at: '#ap-self' });
     await tab(kid, 'Notes');
     await kid.locator('#grade-subject').fill('Sciences');

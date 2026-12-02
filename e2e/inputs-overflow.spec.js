@@ -1,4 +1,4 @@
-import { test, expect, settings, newFamily, parentLogin, childLogin, tab, settle, instrument, task } from './helpers.js';
+import { test, expect, settings, newFamily, parentLogin, childLogin, tab, questTab, addQuestForm, settle, instrument, task } from './helpers.js';
 import { inputsAudit as audit, SIMS } from './audits.js';
 
 const T0 = Date.now();
@@ -45,9 +45,14 @@ for (const [width, height] of [[375, 812], [320, 568]]) for (const sim of Object
 
     // parent: tous les onglets, formulaires ouverts
     await parentLogin(page, f);
-    await tab(page, 'Quêtes');
-    await expect(page.locator('#rem-time')).toBeVisible();
+    await addQuestForm(page);
+    await expect(page.locator('#new-task-name')).toBeVisible();
     await check(page, 'parent Quêtes');
+    for (const name of ['Modèles', 'Rappels', 'Événements']) {
+      await questTab(page, name);
+      await check(page, `parent Quêtes > ${name}`);
+    }
+    await expect(page.locator('#ev-start')).toBeVisible();
     await tab(page, 'À valider');
     await check(page, 'parent À valider');
     await tab(page, 'Boutique');
@@ -65,7 +70,7 @@ for (const [width, height] of [[375, 812], [320, 568]]) for (const sim of Object
     }
     await settings(page, 'Apparence');
     await page.screenshot({ path: `test-results/inputs-famille-${width}-${sim.replace(' ', '-')}.png`, fullPage: true });
-    await tab(page, 'Quêtes');
+    await questTab(page, 'Rappels');
     await page.locator('.card', { has: page.locator('#rem-time') }).screenshot({ path: `test-results/inputs-rappel-${width}-${sim.replace(' ', '-')}.png` });
 
     // saisie du PIN (enfant sur l'appareil parent), puis déverrouillage parent

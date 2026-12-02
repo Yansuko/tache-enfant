@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { test, expect, settings, newFamily, tab, settle, instrument, task, DAY } from './helpers.js';
+import { test, expect, settings, newFamily, tab, questTab, settle, instrument, task, DAY } from './helpers.js';
 import { contrastAudit, inputsAudit, SIMS } from './audits.js';
 
 // Tâche 6 i18n: garde-fou final. Navigateur `en-GB`, famille créée en anglais, données anglaises: TOUS les écrans parent
@@ -133,13 +133,19 @@ for (const [label, scheme] of [['light', 'light'], ['dark', 'dark']]) {
     await page.getByRole('button', { name: 'Log in' }).click();
     await expect(page.locator('.topbar')).toContainText('Fam');
     await tab(page, 'Quests');
+    for (const h of await page.locator('#main .quest-group-head[aria-expanded="false"]').all()) await h.click();   // sections dépliées
+    await page.locator('[data-action="quest-add-toggle"]').click();
     await check(page, 'parent-quests');
+    await page.locator('#quest-add-form [data-action="add-task"]').click();
+    await questTab(page, 'Reminders');
     await check(page, 'parent-quests-reminder', { at: '#rem-time' });
+    await page.locator('[data-action="add-reminder"]').click();
+    await questTab(page, 'Events');
     await page.locator('[data-action="edit-event"]').first().click();
     await check(page, 'parent-quests-event', { at: '#ev-name' });
+    await questTab(page, 'Templates');
     await check(page, 'parent-quests-templates', { at: '#qd-name' });
-    await page.locator('[data-action="add-task"]').click();
-    await page.locator('[data-action="add-reminder"]').click();
+    await questTab(page, 'Quests');
     await page.locator('[data-action="remind-task"]').first().click();
     await expect(page.locator('#flash')).toBeVisible();
     await check(page, 'parent-quests-flash', { only: '#flash' });

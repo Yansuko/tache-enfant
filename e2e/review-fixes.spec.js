@@ -1,4 +1,4 @@
-import { test, expect, settings, newFamily, me, parentLogin, childLogin, tab, settle } from './helpers.js';
+import { test, expect, settings, newFamily, me, parentLogin, childLogin, tab, settle, questTab } from './helpers.js';
 
 const BASE = 'http://localhost:3100';
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
@@ -27,7 +27,7 @@ test('événements: un 21e est refusé par l\'application avec un message (plafo
     fam.events = Array.from({ length: 20 }, (_, i) => ({ id: `ev${i}`, name: `É${i}`, start: '2030-01-01', end: '2030-01-02', xpMult: 2, goldMult: 1 }));
   });
   await parentLogin(page, f);
-  await tab(page, 'Quêtes');
+  await questTab(page, 'Événements');
   const msgs = [];
   page.on('dialog', d => { msgs.push(d.message()); d.accept(); });
   await page.locator('#ev-name').fill('Encore');

@@ -74,3 +74,41 @@ describe('inboxGroups', () => {
     expect(Ux.inboxGroups(sample(), '').reduce((n, x) => n + x.items.length, 0)).toBe(9);
   });
 });
+
+describe('groupByFrequency', () => {
+  const T = (name, frequency, done = false) => ({ name, frequency, done });
+  const tasks = [T('a', 'weekly'), T('b'), T('c', 'unique', true), T('d', 'monthly'), T('e', 'daily', true), T('f', 'unique'), T('g', 'bizarre'), null];
+  it('4 sections dans l\'ordre, fréquence absente ou inconnue = quotidienne, index d\'origine', () => {
+    const { groups } = Ux.groupByFrequency(tasks);
+    expect(groups.map(g => g.freq)).toEqual(['daily', 'weekly', 'monthly', 'unique']);
+    expect(groups.map(g => g.items.map(x => x.i))).toEqual([[1, 6], [0], [3], [5]]);
+    expect(groups[0].items[0].task.name).toBe('b');
+  });
+  it('terminées à part (index d\'origine), compteurs fait/total par fréquence', () => {
+    const { groups, done } = Ux.groupByFrequency(tasks);
+    expect(done.map(x => x.i)).toEqual([2, 4]);
+    expect(groups.map(g => [g.doneCount, g.total])).toEqual([[1, 3], [0, 1], [0, 1], [1, 2]]);
+  });
+  it('vide, null ou non-tableau: 4 sections vides', () => {
+    for (const v of [[], null, undefined, {}]) {
+      const r = Ux.groupByFrequency(v);
+      expect(r.groups.every(g => g.items.length === 0 && g.total === 0)).toBe(true);
+      expect(r.done).toEqual([]);
+    }
+  });
+});
+
+describe('filterQuests', () => {
+  const tasks = [{ name: 'Ranger la Chambre' }, { name: 'Débarrasser' }, { name: 'Lire' }, null, { name: 'Élan' }];
+  it('insensible à la casse et aux accents', () => {
+    expect(Ux.filterQuests(tasks, 'chambre').map(x => x.name)).toEqual(['Ranger la Chambre']);
+    expect(Ux.filterQuests(tasks, 'DEBARR').map(x => x.name)).toEqual(['Débarrasser']);
+    expect(Ux.filterQuests(tasks, 'elan').map(x => x.name)).toEqual(['Élan']);
+    expect(Ux.filterQuests(tasks, 'DÉBÂ').map(x => x.name)).toEqual(['Débarrasser']);
+  });
+  it('requête vide ou blanche: tout (sans null); garde les mêmes objets', () => {
+    expect(Ux.filterQuests(tasks, '  ')).toHaveLength(4);
+    expect(Ux.filterQuests(tasks, undefined)[0]).toBe(tasks[0]);
+    expect(Ux.filterQuests(null, 'x')).toEqual([]);
+  });
+});

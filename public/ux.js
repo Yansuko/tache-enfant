@@ -34,5 +34,26 @@
   }
   const pendingCount = s => inboxGroups(s).reduce((n, g) => n + g.items.length, 0);
 
-  g.Ux = { migrateTab, pendingCount, inboxGroups };
+  // quêtes par fréquence (fréquence absente ou inconnue = quotidienne, comme Rollover); terminées à part.
+  // items = { task, i } avec i = index dans la liste d'origine (data-i des actions)
+  const FREQS = ['daily', 'weekly', 'monthly', 'unique'];
+  function groupByFrequency(tasks) {
+    const list = (Array.isArray(tasks) ? tasks : []).map((task, i) => ({ task, i })).filter(x => x.task);
+    const freqOf = x => FREQS.includes(x.task.frequency) ? x.task.frequency : 'daily';
+    return {
+      groups: FREQS.map(freq => {
+        const all = list.filter(x => freqOf(x) === freq);
+        return { freq, items: all.filter(x => !x.task.done), doneCount: all.filter(x => x.task.done).length, total: all.length };
+      }),
+      done: list.filter(x => x.task.done),
+    };
+  }
+  // recherche par nom, insensible à la casse et aux accents; renvoie les mêmes objets
+  const fold = s => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+  function filterQuests(tasks, query) {
+    const q = fold(query), list = (Array.isArray(tasks) ? tasks : []).filter(Boolean);
+    return q ? list.filter(x => fold(x.name).includes(q)) : list;
+  }
+
+  g.Ux = { migrateTab, pendingCount, inboxGroups, groupByFrequency, filterQuests };
 })(globalThis);

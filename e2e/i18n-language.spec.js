@@ -1,4 +1,4 @@
-import { test, expect, settings, settle, newFamily, api, instrument, parentLogin, childLogin, tab, syncCycle } from './helpers.js';
+import { test, expect, settings, settle, newFamily, api, instrument, parentLogin, childLogin, tab, syncCycle, addQuestForm } from './helpers.js';
 
 // Tâche 5 i18n: menu « Apparence et langue ». Langue du profil (compte parent, enfant) enregistrée par setLanguage,
 // appliquée sans rechargement (<html lang/dir>, titre, textes), recopiée sur l'appareil (dk-lang), relue à la connexion
@@ -197,7 +197,7 @@ test('langue changée sur un autre appareil pendant une saisie: saisie conservé
   await parentLogin(page, f);
   const B = await mk(browser);
   await parentLogin(B.page, f);
-  await tab(B.page, 'Quêtes');
+  await addQuestForm(B.page);
   await B.page.locator('#new-task-name').fill('Laver le chien');   // saisie en cours (champ focalisé)
   expect((await api(request, 'setLanguage', { language: 'en' }, f.token)).status).toBe(200);
   await syncCycle(B.page);

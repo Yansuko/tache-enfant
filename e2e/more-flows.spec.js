@@ -1,4 +1,4 @@
-import { test, expect, newFamily, me, emma, api, parentLogin, childLogin, tab, syncCycle, settle, task, taskCard } from './helpers.js';
+import { test, expect, newFamily, me, emma, api, parentLogin, childLogin, tab, questTab, addQuestForm, unfoldQuests, syncCycle, settle, task, taskCard } from './helpers.js';
 
 const BASE = 'http://localhost:3100';
 const mkPage = async (browser) => { const ctx = await browser.newContext({ baseURL: BASE }); const page = await ctx.newPage(); await page.clock.install(); return { ctx, page }; };
@@ -23,6 +23,7 @@ test('l\'enfant décoche sa quête avant validation: la demande disparaît chez 
   await childLogin(C.page, f);
   const check = taskCard(C.page, 'Faire son lit').locator('[data-action="toggle-task"]');
   await check.click(); await settle(C.page);
+  await unfoldQuests(C.page);                      // cochée: rangée dans « Terminées » (repliée)
   await check.click(); await settle(C.page);
   await parentLogin(P.page, f);
   await tab(P.page, 'À valider');
@@ -36,7 +37,7 @@ test('le parent ajoute une quête à un enfant avec une fréquence, l\'enfant la
   const C = await mkPage(browser), P = await mkPage(browser);
   await childLogin(C.page, f);
   await parentLogin(P.page, f);
-  await tab(P.page, 'Quêtes');
+  await addQuestForm(P.page);
   await P.page.locator('#new-task-name').fill('Passer l\'aspirateur');
   await P.page.locator('#new-task-xp').fill('25');
   await P.page.locator('#new-task-gold').fill('7');
@@ -54,7 +55,7 @@ test('le parent ajoute une quête à un enfant avec une fréquence, l\'enfant la
 test('« À tous »: le modèle est assigné à chaque enfant', async ({ page, request }) => {
   const f = await newFamily(request, fam => { fam.questList = [{ id: 'q1', icon: '🧹', name: 'Ranger le salon', xp: 15, gold: 5, frequency: 'daily' }]; });
   await parentLogin(page, f);
-  await tab(page, 'Quêtes');
+  await questTab(page, 'Modèles');
   await page.locator('.card:has([data-action="del-quest-def"])', { hasText: 'Ranger le salon' }).getByRole('button', { name: 'À tous' }).click();
   await settle(page);
   const fam = await me(request, f);
@@ -138,7 +139,7 @@ test('ajout depuis un modèle déjà validé: l\'enfant, connecté avant, garde 
   const C = await mkPage(browser), P = await mkPage(browser);
   await childLogin(C.page, f);                                   // l'enfant charge ses quêtes avant l'ajout
   await parentLogin(P.page, f);
-  await tab(P.page, 'Quêtes');
+  await questTab(P.page, 'Modèles');
   await P.page.locator('.card:has([data-action="del-quest-def"])', { hasText: 'Ranger sa chambre' }).getByRole('button', { name: /Assigner à/ }).click();
   await settle(P.page);
   const names = async () => emma(await me(request, f)).tasks.map(t => `${t.name}${t.done ? '✓' : '·'}`);
@@ -148,14 +149,14 @@ test('ajout depuis un modèle déjà validé: l\'enfant, connecté avant, garde 
   await syncCycle(C.page);                                       // la synchro de l'enfant ne doit pas supprimer la nouvelle quête
   expect(await names()).toEqual(expected);
   await expect(taskCard(C.page, 'Ranger sa chambre')).toHaveCount(2);
-  await expect(taskCard(C.page, 'Ranger sa chambre').nth(1).locator('[data-action="toggle-task"]')).not.toHaveClass(/done/);
+  await expect(C.page.locator('.quest-group:not([data-freq="done"])').locator('.card', { hasText: 'Ranger sa chambre' }).locator('[data-action="toggle-task"]')).not.toHaveClass(/done/);   // la nouvelle, à faire (l'ancienne est dans « Terminées »)
 
   await syncCycle(P.page);                                       // ni celle du parent
   expect(await names()).toEqual(expected);
   await P.page.reload();                                         // reconnexion du parent: l'état est conservé
   await P.page.getByPlaceholder('••••••').fill(f.password);
   await P.page.getByRole('button', { name: 'Déverrouiller' }).click();
-  await tab(P.page, 'Quêtes');
+  await questTab(P.page, 'Quêtes');
   await expect(taskCard(P.page, 'Ranger sa chambre')).toHaveCount(2);
   await C.ctx.close(); await P.ctx.close();
 });

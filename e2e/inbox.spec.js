@@ -1,4 +1,4 @@
-import { test, expect, newFamily, me, emma, api, parentLogin, tab, settle, syncCycle, task, taskCard } from './helpers.js';
+import { test, expect, newFamily, me, emma, api, parentLogin, tab, questTab, addQuestForm, settle, syncCycle, task, taskCard } from './helpers.js';
 
 test.beforeEach(async ({ page }) => { await page.clock.install(); });
 
@@ -161,7 +161,7 @@ test('un seul enfant: pas de filtre; rien en attente: état vide et pas de pasti
 test('pastille mise à jour par la synchro (demande créée sur un autre appareil)', async ({ page, request }) => {
   const f = await newFamily(request, fam => { fam.children[0].tasks = [task('Faire son lit', 10, 5)]; });
   await parentLogin(page, f);
-  await tab(page, 'Quêtes');
+  await addQuestForm(page);
   await expect(badge(page)).toHaveCount(0);
   const fam = await me(request, f);
   fam.taskRequests = [{ id: 'trx', child: 'Emma', taskIndex: 0, taskName: 'Faire son lit', xp: 10, gold: 5, status: 'pending', submittedAt: Date.now() }];
@@ -191,6 +191,10 @@ test('plus rien d\'actionnable dans Quêtes, Boutique ni Statistiques', async ({
   for (const name of ['Quêtes', 'Boutique', 'Statistiques']) {
     await tab(page, name);
     await expect(page.locator('#main')).toBeVisible();
+    await expect(page.locator(actions)).toHaveCount(0);
+  }
+  for (const name of ['Modèles', 'Rappels', 'Événements']) {
+    await questTab(page, name);
     await expect(page.locator(actions)).toHaveCount(0);
   }
   await tab(page, 'À valider');

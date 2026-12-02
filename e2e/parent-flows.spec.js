@@ -1,4 +1,4 @@
-import { test, expect, settings, settle, newFamily, me, emma, api, parentLogin, childLogin, tab, syncCycle, task, taskCard, DAY } from './helpers.js';
+import { test, expect, settings, settle, newFamily, me, emma, api, parentLogin, childLogin, tab, syncCycle, task, taskCard, DAY, questTab } from './helpers.js';
 
 const BASE = 'http://localhost:3100';
 const pair = async (browser) => {
@@ -53,7 +53,7 @@ test('proposition de quête de l\'enfant: le parent fixe XP et or, le modèle ap
   const q = (await me(request, f)).questList.find(x => x.name === 'Laver la voiture');
   expect([q.xp, q.gold]).toEqual([35, 12]);
 
-  await tab(P.page, 'Quêtes');
+  await questTab(P.page, 'Modèles');
   await expect(P.page.locator('.card:has([data-action="del-quest-def"])', { hasText: 'Laver la voiture' })).toHaveCount(1);
   await P.ctx.close(); await C.ctx.close();
 });

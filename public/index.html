@@ -953,8 +953,8 @@ function screenAccueil() {
     ${apOpen ? appearanceBlock() : ''}
   </div></div>
   <div style="padding:14px 20px 6px" class="kicker">${esc(t('ui.home.questsOfDay', { date: frDate() }))}</div>
-  <div class="deck deck-2" style="padding:4px 20px 16px">
-    ${c.tasks.map((task, i) => taskRow(task, i, false)).join('') || `<p class='text-muted' style='padding-top:8px'>${esc(t('ui.home.noQuests'))}</p>`}
+  <div style="padding:4px 20px 16px;display:flex;flex-direction:column;gap:6px">
+    ${questGroups(c, false) || `<p class='text-muted' style='padding-top:8px'>${esc(t('ui.home.noQuests'))}</p>`}
   </div>
   <div style="padding:14px 20px 4px" class="kicker">${esc(t('ui.home.proposeKicker'))}</div>
   <div style="padding:0 20px 20px;display:flex;flex-direction:column;gap:8px;flex:1">
@@ -1183,38 +1183,42 @@ function eventsBlock() {
     </div>`;
 }
 
-function screenTaches() {
-  if (state) {
-    console.log('[SCREEN-TACHES-BEFORE-NORM] questList:', state.questList?.length, state.questList?.map(q => ({ id: q?.id, name: q?.name })));
-    normalizeFamilyData(state);
-    console.log('[SCREEN-TACHES-AFTER-NORM] questList:', state.questList?.length, state.questList?.map(q => ({ id: q?.id, name: q?.name })));
-  }
-  const c = child();
+/* ── Quêtes: sections (Quêtes · Modèles · Rappels · Événements) et listes groupées par fréquence ── */
+// état client mémorisé sur l'appareil: section ouverte, sections repliées (par rôle + enfant + fréquence)
+const QS_KEY = 'dk-quests-section', FOLD_KEY = 'dk-quest-folds';
+const QUEST_SECTIONS = ['quests', 'templates', 'reminders', 'events'];
+let questSection = (() => { try { return localStorage.getItem(QS_KEY); } catch { return null; } })();
+if (!QUEST_SECTIONS.includes(questSection)) questSection = 'quests';
+let questFolds = (() => { try { return JSON.parse(localStorage.getItem(FOLD_KEY)) || {}; } catch { return {}; } })();
+let questQuery = '';        // recherche (dès 8 quêtes): survit au re-rendu et à la synchro
+let questFormOpen = false;  // formulaire d'ajout déplié
+const SEARCH_MIN = 8;
+const foldKey = (c, freq) => `${state.role}:${c.id || c.name}:${freq}`;
+const questOpen = (c, freq) => questFolds[foldKey(c, freq)] ?? freq !== 'done';   // « Terminées » repliée par défaut
+// sections repliables des quêtes d'un enfant; data-i = index dans c.tasks (actions inchangées)
+function questGroups(c, small, query = '') {
+  const shown = query ? new Set(Ux.filterQuests(c.tasks, query)) : null;
+  const keep = x => !shown || shown.has(x.task);
+  const { groups, done } = Ux.groupByFrequency(c.tasks);
+  const sec = (freq, title, items, meta) => {
+    const open = questOpen(c, freq), id = `qg-${freq}`;
+    return `
+    <section class="quest-group" data-freq="${freq}">
+      <h3 class="quest-group-title"><button type="button" class="quest-group-head" data-action="quest-fold" data-freq="${freq}" aria-expanded="${open}" aria-controls="${id}">
+        <span class="chev" aria-hidden="true">▸</span><span class="quest-group-name">${esc(title)}</span>${meta}
+      </button></h3>
+      <div class="deck deck-2 quest-group-body" id="${id}"${open ? '' : ' hidden'}>${items.map(x => taskRow(x.task, x.i, small)).join('')}</div>
+    </section>`;
+  };
+  const html = groups.filter(g => g.total && (!shown || g.items.some(keep))).map(g => sec(g.freq, t(`ui.quests.group.${g.freq}`), g.items.filter(keep), `
+        <span class="quest-group-meta">${esc(t('ui.quests.group.progress', { done: g.doneCount, n: g.total }))}</span>
+        <span class="quest-group-bar" aria-hidden="true"><span style="width:${g.doneCount / g.total * 100}%"></span></span>`)).join('')
+    + (done.some(keep) ? sec('done', t('ui.quests.group.done', { n: done.filter(keep).length }), done.filter(keep), '') : '');
+  return html || (shown ? `<p class="text-muted quest-nomatch" style="font-size:13px;overflow-wrap:anywhere">${esc(t('ui.quests.noMatch', { q: query }))}</p>` : '');
+}
+
+function templatesBlock(c) {
   return `
-  <div style="padding:22px 20px 4px">
-    <h2 style="margin:0;font-size:22px">${esc(t('ui.quests.title'))}</h2>
-    ${childSeg()}
-  </div>
-  <div style="padding:14px 20px 4px" class="kicker">${esc(t('ui.quests.of', { name: c.name }))}</div>
-  <div class="deck deck-2" style="padding:0 20px">
-    ${c.tasks.map((t, i) => taskRow(t, i, true)).join('') || `<p class="text-muted" style="font-size:13px">${esc(t('ui.quests.none'))}</p>`}
-  </div>
-  <div style="padding:10px 20px 24px;display:flex;flex-direction:column;gap:8px;margin-top:auto">
-    <div class="card elev-md" style="gap:10px">
-      <div class="card-title" style="font-size:14px">${esc(t('ui.quests.addTo', { name: c.name }))}</div>
-      <div class="field" style="margin:0"><label>${esc(t('ui.quests.name'))}</label><input class="input" id="new-task-name" dir="auto" placeholder="${esc(t('ui.quests.namePlaceholder'))}"></div>
-      <div style="display:flex;gap:8px">
-        <div class="field" style="margin:0;flex:1"><label>XP</label><input class="input" id="new-task-xp" type="number" min="1" placeholder="${esc(t('ui.common.example', { value: 20 }))}"></div>
-        <div class="field" style="margin:0;flex:1"><label>${esc(t('ui.common.goldLabel'))}</label><input class="input" id="new-task-gold" type="number" min="0" placeholder="${esc(t('ui.common.example', { value: 10 }))}"></div>
-      </div>
-      <div class="field" style="margin:0"><label>${esc(t('ui.quests.frequency'))}</label><select class="input" id="new-task-freq" style="width:100%">${freqOptions()}</select></div>
-      <button class="btn btn-primary btn-block" data-action="add-task">${esc(t('ui.quests.add'))}</button>
-    </div>
-
-    ${remindersBlock()}
-
-    ${eventsBlock()}
-
     <div style="padding:8px 0 0" class="kicker">${esc(t('ui.templates.title'))}</div>
     ${state.questList.map((q, i) => `
     <div class="card elev-sm" style="gap:8px">
@@ -1237,8 +1241,51 @@ function screenTaches() {
       </div>
       <div class="field" style="margin:0"><label>${esc(t('ui.quests.frequency'))}</label><select class="input" id="qd-freq" style="width:100%">${freqOptions()}</select></div>
       <button class="btn btn-secondary btn-block" data-action="add-quest-def">${esc(t('ui.templates.save'))}</button>
+    </div>`;
+}
+
+function questsSection(c) {
+  const search = c.tasks.length >= SEARCH_MIN;
+  return `
+  <div style="padding:14px 20px 4px" class="kicker">${esc(t('ui.quests.of', { name: c.name }))}</div>
+  ${search ? `<div class="quest-search" style="padding:4px 20px 8px;display:flex;gap:8px;align-items:center">
+    <label for="quest-search" class="sr-only">${esc(t('ui.quests.search'))}</label>
+    <input class="input" id="quest-search" type="search" dir="auto" autocomplete="off" placeholder="${esc(t('ui.quests.search'))}" value="${esc(questQuery)}" style="flex:1;min-width:0;font-size:16px">
+    <button type="button" class="btn btn-icon btn-ghost" data-action="quest-search-clear" aria-label="${esc(t('ui.quests.searchClear'))}"${questQuery ? '' : ' hidden'}>✕</button>
+  </div>` : ''}
+  <div id="quest-groups" style="padding:0 20px;display:flex;flex-direction:column;gap:6px">
+    ${questGroups(c, true, search ? questQuery : '') || `<p class="text-muted" style="font-size:13px">${esc(t('ui.quests.none'))}</p>`}
+  </div>
+  <div style="padding:10px 20px 24px;display:flex;flex-direction:column;gap:8px">
+    <button type="button" class="btn btn-secondary btn-block" data-action="quest-add-toggle" aria-expanded="${questFormOpen}" aria-controls="quest-add-form">${esc(t('ui.quests.addTo', { name: c.name }))}</button>
+    <div class="card elev-md" id="quest-add-form" style="gap:10px"${questFormOpen ? '' : ' hidden'}>
+      <div class="field" style="margin:0"><label>${esc(t('ui.quests.name'))}</label><input class="input" id="new-task-name" dir="auto" placeholder="${esc(t('ui.quests.namePlaceholder'))}"></div>
+      <div style="display:flex;gap:8px">
+        <div class="field" style="margin:0;flex:1"><label>XP</label><input class="input" id="new-task-xp" type="number" min="1" placeholder="${esc(t('ui.common.example', { value: 20 }))}"></div>
+        <div class="field" style="margin:0;flex:1"><label>${esc(t('ui.common.goldLabel'))}</label><input class="input" id="new-task-gold" type="number" min="0" placeholder="${esc(t('ui.common.example', { value: 10 }))}"></div>
+      </div>
+      <div class="field" style="margin:0"><label>${esc(t('ui.quests.frequency'))}</label><select class="input" id="new-task-freq" style="width:100%">${freqOptions()}</select></div>
+      <button class="btn btn-primary btn-block" data-action="add-task">${esc(t('ui.quests.add'))}</button>
     </div>
   </div>`;
+}
+
+function screenTaches() {
+  if (state) normalizeFamilyData(state);
+  const c = child();
+  const body = {
+    quests: () => questsSection(c),
+    templates: () => `<div style="padding:10px 20px 24px;display:flex;flex-direction:column;gap:8px">${templatesBlock(c)}</div>`,
+    reminders: () => `<div style="padding:10px 20px 24px;display:flex;flex-direction:column;gap:8px">${remindersBlock()}</div>`,
+    events: () => `<div style="padding:10px 20px 24px;display:flex;flex-direction:column;gap:8px">${eventsBlock()}</div>`,
+  }[questSection];
+  return `
+  <div style="padding:22px 20px 4px">
+    <h2 style="margin:0;font-size:22px">${esc(t('ui.quests.title'))}</h2>
+    <div class="quest-tabs" role="tablist" aria-label="${esc(t('ui.quests.sections.label'))}">${QUEST_SECTIONS.map(id => `<button type="button" class="quest-tab" role="tab" id="qtab-${id}" data-action="quest-section" data-section="${id}" aria-selected="${id === questSection}" aria-controls="quest-panel"${id === questSection ? '' : ' tabindex="-1"'}>${esc(t(`ui.quests.sections.${id}`))}</button>`).join('')}</div>
+    ${questSection === 'quests' || questSection === 'templates' ? childSeg() : ''}
+  </div>
+  <div id="quest-panel" role="tabpanel" aria-labelledby="qtab-${questSection}">${body()}</div>`;
 }
 
 function screenSanctions() {
@@ -2527,6 +2574,7 @@ const ACTIONS = {
     document.getElementById('new-task-xp').value = '';
     document.getElementById('new-task-gold').value = '';
     document.getElementById('new-task-freq').value = 'daily';
+    questFormOpen = false;   // enregistrée: formulaire vidé et replié
     save(); render();
   },
   'assign-quest': el => { const t = state.questList[+el.dataset.i]; if (t) addQuestTo(child(), t); },
@@ -3298,6 +3346,54 @@ async function loadStatsForCurrentChild() {
 
 document.body.addEventListener('change', e => {
   if ((e.target.name === 'child' || e.target.id === 'child-select') && state) { state.activeChild = +e.target.value; render(); }
+});
+
+/* ── Quêtes: sections, replis, recherche, formulaire d'ajout (sur place: focus et saisies conservés) ── */
+const saveLocal = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+function paintQuestGroups() {
+  const box = document.getElementById('quest-groups');
+  if (box) box.innerHTML = questGroups(child(), true, questQuery) || `<p class="text-muted" style="font-size:13px">${esc(t('ui.quests.none'))}</p>`;
+  const clear = document.querySelector('[data-action="quest-search-clear"]');
+  if (clear) clear.hidden = !questQuery;
+}
+document.body.addEventListener('click', e => {
+  const el = e.target.closest('[data-action^="quest-"]');
+  if (!el || !state) return;
+  const act = el.dataset.action;
+  if (act === 'quest-section') {
+    questSection = el.dataset.section; saveLocal(QS_KEY, questSection);
+    render();
+    document.getElementById('qtab-' + questSection)?.focus();
+  } else if (act === 'quest-fold') {
+    const c = child(), open = !questOpen(c, el.dataset.freq);
+    questFolds[foldKey(c, el.dataset.freq)] = open; saveLocal(FOLD_KEY, JSON.stringify(questFolds));
+    el.setAttribute('aria-expanded', open);
+    document.getElementById(el.getAttribute('aria-controls')).hidden = !open;
+  } else if (act === 'quest-add-toggle') {
+    questFormOpen = !questFormOpen;
+    el.setAttribute('aria-expanded', questFormOpen);
+    document.getElementById('quest-add-form').hidden = !questFormOpen;
+    if (questFormOpen) document.getElementById('new-task-name').focus();
+  } else if (act === 'quest-search-clear') {
+    const input = document.getElementById('quest-search');
+    questQuery = ''; input.value = input.defaultValue = '';
+    paintQuestGroups(); input.focus();
+  }
+});
+document.body.addEventListener('input', e => {
+  if (e.target.id !== 'quest-search') return;
+  questQuery = e.target.value;
+  e.target.defaultValue = questQuery;   // la synchro ne compte pas la recherche comme une saisie en cours (rendue telle quelle)
+  paintQuestGroups();
+});
+// onglets des sections: flèches (sens de lecture), Début/Fin
+document.body.addEventListener('keydown', e => {
+  if (e.target.getAttribute?.('role') !== 'tab' || !e.target.closest('.quest-tabs')) return;
+  const rtl = document.documentElement.dir === 'rtl', i = QUEST_SECTIONS.indexOf(questSection), n = QUEST_SECTIONS.length;
+  const to = { ArrowRight: rtl ? i - 1 : i + 1, ArrowLeft: rtl ? i + 1 : i - 1, Home: 0, End: n - 1 }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  document.getElementById('qtab-' + QUEST_SECTIONS[(to + n) % n]).click();
 });
 
 /* ── Swipe entre enfants (mobile): là où un sélecteur d'enfant est affiché ── */

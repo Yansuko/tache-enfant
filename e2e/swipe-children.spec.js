@@ -1,4 +1,4 @@
-import { test, expect, settings, newFamily, parentLogin, childLogin, tab, settle } from './helpers.js';
+import { test, expect, settings, newFamily, parentLogin, childLogin, tab, settle, addQuestForm } from './helpers.js';
 
 test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
 
@@ -60,7 +60,7 @@ test('parent « À valider »: le swipe parcourt le filtre (Tous, Emma, Lucas)',
 test('parent: un geste vertical ou parti d\'un champ ne change pas d\'enfant', async ({ page, request }) => {
   const f = await newFamily(request);
   await parentLogin(page, f);
-  await tab(page, 'Quêtes');
+  await addQuestForm(page);
   await swipe(page, '#main h2', -30, 250);          // défilement vertical
   await expect(parentKid(page)).toHaveValue('0');
   await swipe(page, '#new-task-name', LEFT);        // geste commencé dans un champ

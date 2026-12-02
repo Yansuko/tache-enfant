@@ -1,4 +1,4 @@
-import { test, expect, settle, newFamily, instrument, task, tab } from './helpers.js';
+import { test, expect, settle, newFamily, instrument, task, tab, questTab, addQuestForm } from './helpers.js';
 
 // Tâche 4 i18n: écrans parent Quêtes, Notes et Boutique en anglais (contexte `en-GB`, données anglaises): aucun texte
 // français visible (accents, mots courants), y compris aria-label/title/placeholder, formulaires ouverts et
@@ -71,7 +71,7 @@ test('en-GB: écran parent Quêtes (en attente, modèles, rappels, événements)
   const f = await englishFamily(request);
   const { ctx, page, errors, dialogs } = await englishParent(browser, f);
   await tab(page, 'Quests');
-  await expect(page.locator('#main')).toContainText('Take out the bins');
+  await expect(page.locator('#main')).toContainText("Emma's quests");
   await noFrench(page, 'Quêtes parent');
 
   // « Notifier »: aucun appareil abonné → message traduit
@@ -80,10 +80,19 @@ test('en-GB: écran parent Quêtes (en attente, modèles, rappels, événements)
   expect(await page.locator('#flash').innerText()).not.toMatch(FR_WORDS);
   expect(await page.locator('#flash').innerText()).not.toMatch(FR_CHARS);
 
-  // formulaires: validations client
+  // formulaires: validations client (chaque bloc dans sa section)
+  await addQuestForm(page, 'Quests');
+  await noFrench(page, 'Quêtes parent (formulaire d\'ajout)');
   await page.locator('[data-action="add-task"]').click();
+  await questTab(page, 'Templates');
+  await expect(page.locator('#main')).toContainText('Take out the bins');
+  await noFrench(page, 'Quêtes parent > Modèles');
   await page.locator('[data-action="add-quest-def"]').click();
+  await questTab(page, 'Reminders');
+  await noFrench(page, 'Quêtes parent > Rappels');
   await page.locator('[data-action="add-reminder"]').click();
+  await questTab(page, 'Events');
+  await noFrench(page, 'Quêtes parent > Événements');
   await page.locator('#ev-name').fill('');
   await page.locator('[data-action="save-event"]').click();
   await page.locator('#ev-name').fill('Backwards');
@@ -113,7 +122,7 @@ test('en-GB: 21e événement refusé avec un message anglais', async ({ browser,
     fam.events = Array.from({ length: 20 }, (_, i) => ({ id: `ev-${i}`, name: `Event ${i}`, start: '2026-12-01', end: '2026-12-02', xpMult: 2, goldMult: 1 }));
   });
   const { ctx, page, errors, dialogs } = await englishParent(browser, f);
-  await tab(page, 'Quests');
+  await questTab(page, 'Events');
   await page.locator('#ev-name').fill('One too many');
   await page.locator('[data-action="save-event"]').click();
   await settle(page);
@@ -206,10 +215,13 @@ test('fr: Quêtes, Notes et Boutique parent inchangés', async ({ browser, reque
   await page.getByPlaceholder('••••••').fill(f.password);
   await page.getByRole('button', { name: 'Se connecter' }).click();
   await expect(page.locator('.topbar')).toContainText('Fam');
-  await tab(page, 'Quêtes');
-  for (const s of ['Quêtes de Emma', '+ Ajouter une quête à Emma', '🔔 Rappels', 'Lun, Mer, Ven à 17:00',
-    '🎉 Événements', 'XP ×2 · Or ×1,5', 'aucun bonus', 'Tous les enfants', 'Modèles réutilisables', 'Assigner à Emma', 'À tous', '+ Nouveau modèle'])
-    await expect(page.locator('#main')).toContainText(s);
+  const sections = { Quêtes: ['Quêtes de Emma', '+ Ajouter une quête à Emma'], Rappels: ['🔔 Rappels', 'Lun, Mer, Ven à 17:00'],
+    Événements: ['🎉 Événements', 'XP ×2 · Or ×1,5', 'aucun bonus', 'Tous les enfants'], Modèles: ['Modèles réutilisables', 'Assigner à Emma', 'À tous', '+ Nouveau modèle'] };
+  for (const [name, texts] of Object.entries(sections)) {
+    await questTab(page, name);
+    for (const s of texts) await expect(page.locator('#main')).toContainText(s);
+  }
+  await questTab(page, 'Quêtes');
   await expect(page.locator('#new-task-freq option')).toHaveText(['Tâche unique 🎯', 'Quotidienne 📅', 'Hebdomadaire 📆', 'Mensuelle 🗓️']);
   await tab(page, 'À valider');   // demandes en attente: tâches, notes, achats, propositions
   for (const s of ['⏳ Tâches en attente (1)', '📘 Notes (1)', 'Or à attribuer:', 'Emma veut acheter : Movie night (50 🪙)', 'Lucas propose une quête : 💡 Walk the dog',

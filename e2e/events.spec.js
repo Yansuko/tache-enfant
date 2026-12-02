@@ -1,4 +1,4 @@
-import { test, expect, newFamily, me, emma, api, parentLogin, childLogin, tab, syncCycle, settle, task, taskCard } from './helpers.js';
+import { test, expect, newFamily, me, emma, api, parentLogin, childLogin, tab, questTab, syncCycle, settle, task, taskCard } from './helpers.js';
 
 const BASE = 'http://localhost:3100';
 const mkPage = async (browser) => { const ctx = await browser.newContext({ baseURL: BASE }); const page = await ctx.newPage(); await page.clock.install(); return { ctx, page }; };
@@ -13,7 +13,7 @@ const lucas = fam => fam.children.find(c => c.name === 'Lucas');
 test('le parent crée un événement XP ×2 pour Emma: bandeau chez Emma seulement, puis suppression', async ({ browser, page, request }) => {
   const f = await newFamily(request);
   await parentLogin(page, f);
-  await tab(page, 'Quêtes');
+  await questTab(page, 'Événements');
   await page.locator('#ev-name').fill('Week-end');
   await page.locator('#ev-start').fill(parisDay(Date.now() - DAY));
   await page.locator('#ev-end').fill(parisDay(Date.now() + DAY));
@@ -43,7 +43,7 @@ test('le parent crée un événement XP ×2 pour Emma: bandeau chez Emma seuleme
 test('le parent modifie un événement', async ({ page, request }) => {
   const f = await newFamily(request, fam => { fam.events = [ev()]; });
   await parentLogin(page, f);
-  await tab(page, 'Quêtes');
+  await questTab(page, 'Événements');
   await page.locator('.event-row [data-action="edit-event"]').click();
   await expect(page.locator('#ev-name')).toHaveValue('Week-end');
   await page.locator('#ev-name').fill('Vacances');
@@ -127,7 +127,7 @@ test('écran parent Événements lisible à 375 px', async ({ page, request }) =
   await page.setViewportSize({ width: 375, height: 812 });
   const f = await newFamily(request, fam => { fam.events = [ev({ name: 'Un très long nom d\'événement pour tester' })]; });
   await parentLogin(page, f);
-  await tab(page, 'Quêtes');
+  await questTab(page, 'Événements');
   await page.locator('.event-row').scrollIntoViewIfNeeded();
   // le bloc Événements (lignes + formulaire) tient dans la largeur (la barre de navigation du bas déborde déjà, hors sujet)
   const right = await page.evaluate(() => Math.max(...[...document.querySelectorAll('.event-row, .event-row *, #ev-name, #ev-start, #ev-end, #ev-xp, #ev-gold, [data-action="save-event"]')].map(e => e.getBoundingClientRect().right)));

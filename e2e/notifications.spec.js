@@ -1,4 +1,4 @@
-import { test, expect, newFamily, me, emma, parentLogin, childLogin, tab, settle, task, taskCard } from './helpers.js';
+import { test, expect, newFamily, me, emma, parentLogin, childLogin, tab, addQuestForm, settle, task, taskCard } from './helpers.js';
 
 const BASE = 'http://localhost:3100';
 const mkPage = async (browser) => { const ctx = await browser.newContext({ baseURL: BASE }); const page = await ctx.newPage(); await page.clock.install(); return { ctx, page }; };
@@ -8,7 +8,7 @@ test('autorefresh: un changement du parent arrive chez l\'enfant en moins de 15 
   const C = await mkPage(browser), P = await mkPage(browser);
   await childLogin(C.page, f);
   await parentLogin(P.page, f);
-  await tab(P.page, 'Quêtes');
+  await addQuestForm(P.page);
   await P.page.locator('#new-task-name').fill('Vider le lave-vaisselle');
   await P.page.locator('#new-task-xp').fill('15');
   await P.page.locator('#new-task-gold').fill('5');
