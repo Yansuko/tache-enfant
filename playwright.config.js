@@ -6,7 +6,7 @@ export default defineConfig({
   timeout: 60000,
   reporter: 'list',
   // CHROMIUM_PATH: chemin d'un Chromium déjà installé (sinon `npx playwright install chromium`)
-  use: { baseURL: 'http://localhost:3100', headless: true, launchOptions: process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {} },
+  use: { baseURL: 'http://localhost:3100', locale: 'fr-FR', headless: true, launchOptions: process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {} },
   webServer: {
     command: 'node server.js',
     url: 'http://localhost:3100/health',

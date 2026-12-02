@@ -13,6 +13,11 @@ const mid = { count: 3, index: 1 };
 describe('Swipe.decide', () => {
   it('vers la gauche: enfant suivant', () => expect(S.decide(start, end(-80), mid)).toBe('next'));
   it('vers la droite: enfant précédent', () => expect(S.decide(start, end(80), mid)).toBe('prev'));
+  it('droite-à-gauche: sens inversé (vers la droite = suivant)', () => {
+    expect(S.decide(start, end(80), mid, { rtl: true })).toBe('next');
+    expect(S.decide(start, end(-80), mid, { rtl: true })).toBe('prev');
+    expect(S.decide(start, end(-80), { count: 3, index: 0 }, { rtl: true })).toBe(null);
+  });
   it('moins de 60 px: rien', () => {
     expect(S.decide(start, end(-59), mid)).toBe(null);
     expect(S.decide(start, end(-60), mid)).toBe('next');

@@ -1,6 +1,9 @@
 import { parisClock } from './paris-time.mjs';
 
 import '../public/rollover.js';   // globalThis.Rollover (même règle que le navigateur)
+import '../public/i18n.js';       // globalThis.I18n (textes des rappels)
+import '../public/locales/fr.js';
+import '../public/locales/en.js';
 
 // Quêtes à faire aujourd'hui (Paris). Le rollover n'est fait que par le navigateur: on l'applique ici sans sauvegarder.
 // Il raisonne dans le fuseau du processus: on lui passe les validations à midi « heure locale » de leur jour de Paris.
@@ -9,9 +12,9 @@ export const pendingTasks = (child, now = Date.now()) => globalThis.Rollover.rol
   (child?.tasks || []).map(t => (t && Number.isFinite(Number(t.completedAt)) && t.completedAt ? { ...t, completedAt: parisNoon(Number(t.completedAt)) } : t)),
   parisClock(now).day, now).filter(t => t && !t.done);
 
-export function reminderPayload(childName, tasks) {
-  const body = tasks.length === 1 ? tasks[0].name : `${tasks.length} quêtes à faire : ${tasks.map(t => t.name).join(', ')}`;
-  return { title: 'Rappel de quête', body, icon: '🔔', badge: '/icon-96.svg', tag: 'reminder', data: { url: '/' } };
+export function reminderPayload(childName, tasks, lang = 'fr') {
+  const body = tasks.length === 1 ? tasks[0].name : I18n.t('push.reminder.many', { n: tasks.length, list: tasks.map(t => t.name).join(', ') }, lang);
+  return { title: I18n.t('push.reminder.title', null, lang), body, icon: '🔔', badge: '/icon-96.svg', tag: 'reminder', data: { url: '/' } };
 }
 
 // Rappels planifiés: { id, childId, questName?, days: [0=lundi … 6=dimanche], time: 'HH:MM', enabled, lastSent?: 'AAAA-MM-JJ' }

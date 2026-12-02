@@ -12,7 +12,10 @@ function loadSw() {
     skipWaiting: () => {},
   };
   const clients = { claim: async () => {}, matchAll: async () => [], openWindow: async () => {} };
-  vm.runInNewContext(readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8'), { self, clients, console: { log() {}, error() {} }, Date });
+  const ctx = vm.createContext({ self, clients, console: { log() {}, error() {}, warn() {} }, Date, Intl });
+  // importScripts du navigateur: exécute les scripts de public/ dans le même contexte global
+  ctx.importScripts = (...files) => { for (const f of files) vm.runInContext(readFileSync(new URL('../public' + f, import.meta.url), 'utf8'), ctx); };
+  vm.runInContext(readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8'), ctx);
   const fire = async (type, event) => { const pending = []; for (const fn of handlers[type] || []) fn({ ...event, waitUntil: p => pending.push(p) }); await Promise.all(pending); };
   return { fire, shown };
 }
@@ -35,5 +38,21 @@ describe('service worker: chaque push affiche une notification (exigé par iOS)'
     await fire('push', { data: null });
     expect(shown.length).toBe(1);
     expect(shown[0].title).toBe('DailyKids');
+  });
+
+  it('textes par défaut en français sans langue connue (bouton « Ouvrir », « Il y a du nouveau »)', async () => {
+    const { fire, shown } = loadSw();
+    await fire('push', { data: null });
+    expect([shown[0].options.body, shown[0].options.actions[0].title]).toEqual(['Il y a du nouveau', 'Ouvrir']);
+  });
+
+  it('langue du push (payload.lang), sinon celle enregistrée par la page (message SET_LANG)', async () => {
+    let sw = loadSw();
+    await sw.fire('push', { data: { json: () => ({ title: 'Quest approved', body: 'x', lang: 'en' }), text: () => '' } });
+    expect(sw.shown[0].options.actions[0].title).toBe('Open');
+    sw = loadSw();
+    await sw.fire('message', { data: { type: 'SET_LANG', lang: 'en' } });
+    await sw.fire('push', { data: null });
+    expect([sw.shown[0].options.body, sw.shown[0].options.actions[0].title]).toEqual(['Something new is waiting', 'Open']);
   });
 });

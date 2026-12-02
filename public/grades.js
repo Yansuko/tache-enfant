@@ -5,6 +5,13 @@
     { labels: ['b', 'bien'], value: 15 },
     { labels: ['ab', 'assez bien'], value: 12 },
   ];
+  // barème donné à une famille créée dans une autre langue (en français: aucun, DEFAULT_SCALE s'applique)
+  const SCALES = { en: [
+    { labels: ['a', 'excellent'], value: 18 },
+    { labels: ['b', 'good'], value: 15 },
+    { labels: ['c', 'fair'], value: 12 },
+  ] };
+  const defaultScale = lang => SCALES[String(lang || '').toLowerCase().split('-')[0]] || DEFAULT_SCALE;
   // minuscules, sans accents ni points, espaces compactés, lettres isolées recollées:
   // « T. B. » → « tb », « Très  Bien » → « tres bien »
   const normLabel = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
@@ -57,5 +64,5 @@
     });
   }
 
-  g.Grades = { DEFAULT_SCALE, normLabel, isNumber, parseGrade, subjects, groupGrades };
+  g.Grades = { DEFAULT_SCALE, SCALES, defaultScale, normLabel, isNumber, parseGrade, subjects, groupGrades };
 })(globalThis);

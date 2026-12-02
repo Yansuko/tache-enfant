@@ -66,14 +66,14 @@
     main { overflow: auto; padding: 0 40px; }
     .bottom-nav {
       position: static; flex-direction: column; justify-content: flex-start; align-items: stretch;
-      gap: 4px; padding: 16px 14px; border-top: 0; border-right: 1px solid var(--color-divider); overflow: auto;
+      gap: 4px; padding: 16px 14px; border-top: 0; border-inline-end: 1px solid var(--color-divider); overflow: auto;
     }
     .bottom-nav button {
       flex: none; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 11px 14px; font-size: 13px;
     }
     .bottom-nav button.active { background: var(--tint-accent); color: var(--color-accent-800); }
     .deck-2 { grid-template-columns: 1fr 1fr; }
-    main > div { padding-left: 0 !important; padding-right: 0 !important; }
+    main > div { padding-inline: 0 !important; }
     /* Stats desktop optimization */
     #charts-container { grid-template-columns: 1fr 1fr; }
     #chart-tasks-per-day > div { height: 280px; min-width: 0; }
@@ -91,6 +91,7 @@
     width: 40px; height: 40px; border-radius: 50%; background: var(--tint-accent-2);
     display: flex; align-items: center; justify-content: center; font-size: 19px; flex-shrink: 0;
   }
+  [dir=rtl] .rtl-flip { display: inline-block; transform: scaleX(-1); }
   .kicker { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-muted); }
   #main { touch-action: pan-y; } /* swipe horizontal entre enfants, défilement vertical natif */
   .lvlup-overlay { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; z-index: 50; }
@@ -131,6 +132,9 @@
 <script src="/swipe.js"></script>
 <script src="/sun.js"></script>
 <script src="/themes.js"></script>
+<script src="/i18n.js"></script>
+<script src="/locales/fr.js"></script>
+<script src="/locales/en.js"></script>
 <script>
 // ── Apparence: variables du thème sur :root, data-theme/data-mode sur <html>, theme-color ──
 // Choix de l'appareil (localStorage dk-appearance), sinon prefers-color-scheme, sinon Auto (coucher du soleil).
@@ -259,19 +263,19 @@ initAuth();
   <div class="topbar">
     <span>DailyKids Quest IV</span>
     <div class="topbar-right">
-      <select class="input" id="child-select" style="width:auto;min-height:30px;padding:2px 28px 2px 12px;font-size:16px"></select>
+      <select class="input" id="child-select" style="width:auto;min-height:30px;padding-block:2px;padding-inline:12px 28px;font-size:16px"></select>
       <div class="seg" id="role-seg">
-        <label class="seg-opt"><input type="radio" name="role" value="enfant"><span>Enfant</span></label>
-        <label class="seg-opt"><input type="radio" name="role" value="parent"><span>Parent</span></label>
+        <label class="seg-opt"><input type="radio" name="role" value="enfant"><span data-i18n="ui.role.child">Enfant</span></label>
+        <label class="seg-opt"><input type="radio" name="role" value="parent"><span data-i18n="ui.role.parent">Parent</span></label>
       </div>
-      <button id="logout-btn" class="btn btn-secondary" data-action="logout" title="Se déconnecter" style="min-height:30px;padding:4px 12px;font-size:12px;gap:5px">🚪<span class="logout-label">Déconnexion</span></button>
+      <button id="logout-btn" class="btn btn-secondary" data-action="logout" title="Se déconnecter" data-i18n-title="ui.auth.logout" style="min-height:30px;padding:4px 12px;font-size:12px;gap:5px">🚪<span class="logout-label" data-i18n="ui.topbar.logout">Déconnexion</span></button>
     </div>
   </div>
   <main id="main"></main>
   <nav class="bottom-nav" id="nav"></nav>
 </div>
 <div id="flash" role="status" hidden></div>
-<div id="toast" style="display:none">⚠️ Synchronisation échouée — vérifie ta connexion</div>
+<div id="toast" style="display:none" data-i18n="ui.toast.syncFailed">⚠️ Synchronisation échouée — vérifie ta connexion</div>
 
 <script>
 'use strict';
@@ -303,6 +307,28 @@ let statsCharts = {};     // instances de Chart.js stockées pour mises à jour
 // stats notes / récompenses / sanctions (getGradeStats, getRewardStats, getSanctionStats)
 let xs = { tab: 'grades', start: '', end: '', family: false, data: null, err: '', req: 0 };
 
+// ── langue: dk-lang (choix enregistré), sinon langue du navigateur; I18n absent (jsdom sans scripts externes): clés ──
+const LANG_KEY = 'dk-lang';
+const t = (key, params) => globalThis.I18n ? I18n.t(key, params) : key;
+// Applique une langue sans rechargement: <html lang/dir>, titre, textes statiques du cadre, puis re-rendu.
+// le service worker affiche ses propres textes (notification sans contenu, bouton « Ouvrir ») dans cette langue
+const tellServiceWorker = lang => { try { navigator.serviceWorker?.controller?.postMessage({ type: 'SET_LANG', lang }); } catch {} };
+function applyLanguage(code, rerender = true) {
+  if (!window.I18n) return;
+  const lang = I18n.setLocale(code), root = document.documentElement;
+  root.lang = lang; root.dir = I18n.dirOf(lang);
+  document.title = t('ui.app.title');
+  for (const el of document.querySelectorAll('[data-i18n]')) el.textContent = t(el.dataset.i18n);
+  for (const el of document.querySelectorAll('[data-i18n-title]')) el.title = t(el.dataset.i18nTitle);
+  tellServiceWorker(lang);
+  if (rerender) render();
+}
+{
+  let saved = null;
+  try { saved = localStorage.getItem(LANG_KEY); } catch {}
+  if (window.I18n) applyLanguage(I18n.known(saved) ? saved : I18n.detect(navigator.languages || [navigator.language]), false);
+}
+
 const today = () => new Date().toLocaleDateString('fr-CA');
 const LVL_XP = 100;
 const level = xp => Math.floor(xp / LVL_XP) + 1;
@@ -317,15 +343,18 @@ function nextReward(gold, rewards) {
 }
 // Événements de bonus actifs aujourd'hui (jour de Paris) pour un enfant
 const eventMult = c => state?.events?.length ? Events.activeMultipliers(state.events, c?.id, Events.parisDay()) : { xpMult: 1, goldMult: 1, names: [] };
-const multLabel = m => String(m).replace('.', ',');
-const multText = m => [m.xpMult > 1 ? `XP ×${multLabel(m.xpMult)}` : '', m.goldMult > 1 ? `Or ×${multLabel(m.goldMult)}` : ''].filter(Boolean).join(' · ');
+const multLabel = m => window.I18n ? I18n.fmtNumber(m) : String(m).replace('.', ',');
+const multText = m => [m.xpMult > 1 ? t('ui.event.xpMult', { mult: multLabel(m.xpMult) }) : '', m.goldMult > 1 ? t('ui.event.goldMult', { mult: multLabel(m.goldMult) }) : ''].filter(Boolean).join(' · ');
 const loot = (xp, gold) => `<span class="tag tag-accent-2" style="margin-top:4px">+${esc(xp)} XP</span> <span class="tag tag-accent" style="margin-top:4px">+${esc(gold)} 🪙</span>`;
+// flèches de texte (← →): retournées en droite-à-gauche par la classe .rtl-flip (les chevrons ‹ › le sont par Unicode)
+const flipArrows = html => html.replace(/[←→]/g, '<span class="rtl-flip">$&</span>');
 function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 const child = () => state.children[state.activeChild];
 const frDate = () => {
-  const d = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const opts = { weekday: 'long', day: 'numeric', month: 'long' };
+  const d = window.I18n ? I18n.fmtDate(new Date(), opts) : new Date().toLocaleDateString('fr-FR', opts);
   return d[0].toUpperCase() + d.slice(1);
 };
 
@@ -337,6 +366,7 @@ async function registerServiceWorker() {
   }
   try {
     swRegistration = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+    navigator.serviceWorker.ready.then(r => r.active?.postMessage({ type: 'SET_LANG', lang: I18n.getLocale() })).catch(() => {});
     console.log('[PUSH-SUCCESS] Service Worker registered');
   } catch (err) {
     console.error('[PUSH-ERROR] SW registration failed:', err.message);
@@ -415,7 +445,7 @@ async function subscribeToPush() {
     pushNotificationEnabled = true;
     return true;
   } catch (err) {
-    pushError = 'Abonnement impossible : ' + ((err && err.message) || String(err));
+    pushError = t('ui.push.subscribeFailed', { message: (err && err.message) || String(err) });
     console.error('[PUSH] Erreur lors de la subscription:', err);
     return false;
   }
@@ -445,24 +475,24 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instal
 window.addEventListener('appinstalled', () => { installPrompt = null; installed = true; installHelp = false; if (typeof render === 'function') render(); });
 function installCard() {
   if (installed || isStandalone() || !(installPrompt || isIOS())) return '';
-  const help = installHelp && !installPrompt ? `<div class="text-muted" style="font-size:12px">Dans Safari, touche « Partager » (le carré avec une flèche), puis « Sur l'écran d'accueil », puis « Ajouter ».</div>` : '';
-  return `<div class="card elev-sm" style="gap:8px"><button class="btn btn-secondary btn-block" data-action="install-app">📲 Installer l'application</button>${help}</div>`;
+  const help = installHelp && !installPrompt ? `<div class="text-muted" style="font-size:12px">${esc(t('ui.install.iosHelp'))}</div>` : '';
+  return `<div class="card elev-sm" style="gap:8px"><button class="btn btn-secondary btn-block" data-action="install-app">${esc(t('ui.install.button'))}</button>${help}</div>`;
 }
 
 function pushStatusCard() {
-  const note = (txt, detail = '') => `<div class="card elev-sm" style="gap:6px"><div style="font-size:13px">${txt}</div>${detail ? `<div class="text-muted" style="font-size:11px">${detail}</div>` : ''}</div>`;
+  const note = (txt, detail = '') => `<div class="card elev-sm" style="gap:6px"><div style="font-size:13px">${esc(txt)}</div>${detail ? `<div class="text-muted" style="font-size:11px">${esc(detail)}</div>` : ''}</div>`;
   if (!('Notification' in window) || !('PushManager' in window)) {
     // Sur iPhone, ces deux fonctions n'existent que pour une application lancée depuis l'icône de l'écran d'accueil (iOS 16.4 minimum)
     const ios = isIOS(), standalone = isStandalone();
-    const yn = v => (v ? 'oui' : 'non');
-    const detail = `Mode application : ${yn(standalone)} · Notification : ${yn('Notification' in window)} · PushManager : ${yn('PushManager' in window)}`;
-    if (ios && !standalone) return note("🔕 Tu es dans Safari, pas dans l'application. Ferme-la puis ouvre DailyKids depuis son icône sur l'écran d'accueil. Si tu l'as déjà fait, supprime l'icône et ajoute-la de nouveau (Partager, « Sur l'écran d'accueil », en gardant « Ouvrir comme app web » activé).", detail);
-    if (ios) return note("🔕 Cet iPhone ne propose pas les notifications ici. Il faut iOS 16.4 ou plus récent (Réglages, Général, Informations) et le navigateur Safari pour créer l'icône; le mode Isolement le désactive aussi.", detail);
-    return note("🔕 Ce navigateur ne propose pas les notifications.", detail);
+    const yn = v => t(v ? 'ui.push.yes' : 'ui.push.no');
+    const detail = t('ui.push.detail', { standalone: yn(standalone), notification: yn('Notification' in window), pushManager: yn('PushManager' in window) });
+    if (ios && !standalone) return note(t('ui.push.iosSafari'), detail);
+    if (ios) return note(t('ui.push.iosUnsupported'), detail);
+    return note(t('ui.push.unsupported'), detail);
   }
-  if (Notification.permission === 'denied') return note("🔕 Notifications bloquées : autorise-les dans les réglages de l'appareil ou du navigateur.");
-  if (Notification.permission === 'granted' && pushNotificationEnabled) return note('🔔 Notifications activées sur cet appareil');
-  return `<div class="card elev-sm" style="gap:8px"><div style="font-size:13px">Reçois une alerte quand il y a du nouveau.</div>${pushError ? `<div style="font-size:12px;color:var(--color-accent-800)">⚠️ ${esc(pushError)}</div>` : ''}<button class="btn btn-secondary btn-block" data-action="enable-push">🔔 Activer les notifications</button></div>`;
+  if (Notification.permission === 'denied') return note(t('ui.push.blocked'));
+  if (Notification.permission === 'granted' && pushNotificationEnabled) return note(t('ui.push.enabled'));
+  return `<div class="card elev-sm" style="gap:8px"><div style="font-size:13px">${esc(t('ui.push.prompt'))}</div>${pushError ? `<div style="font-size:12px;color:var(--color-accent-800)">⚠️ ${esc(pushError)}</div>` : ''}<button class="btn btn-secondary btn-block" data-action="enable-push">${esc(t('ui.push.enable'))}</button></div>`;
 }
 
 async function unsubscribeFromPush() {
@@ -535,13 +565,13 @@ async function api(action, body = {}) {
 
   const res = await fetch('/api', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...authHeader },
+    headers: { 'Content-Type': 'application/json', 'X-Lang': window.I18n ? I18n.getLocale() : 'fr', ...authHeader },
     body: JSON.stringify({ action, ...body }),
   });
   let json = {};
   try { json = await res.json(); } catch {}
   if (action === 'saveFamily') console.log(`[API] Response status: ${res.status}, ok: ${res.ok}`);
-  if (!res.ok) throw (json.error || `Erreur ${res.status}`);
+  if (!res.ok) throw (json.error || t('ui.common.httpError', { status: res.status }));
   stampBases(json);
   return json;
 }
@@ -556,7 +586,7 @@ function stampBases(r) {
 }
 function toast(on, detail = '') {
   const el = document.getElementById('toast');
-  el.textContent = '⚠️ Synchronisation échouée — vérifie ta connexion' + (on && detail ? ` (${String(detail).slice(0, 140)})` : '');
+  el.textContent = on && detail ? t('ui.toast.syncFailedDetail', { detail: String(detail).slice(0, 140) }) : t('ui.toast.syncFailed');
   el.style.display = on ? 'block' : 'none';
 }
 
@@ -763,6 +793,9 @@ async function persistFamily() {
         if (state.children && state.children[i]) {
           const localChild = state.children[i];
           mergedChild.tasks = Rollover.mergeValidations(remoteChild.tasks, localChild.tasks);
+          // quête cochée pendant l'envoi: sinon la coche est perdue alors que sa demande est gardée (l'enfant recoche → doublon)
+          const sentChild = (sent.children || []).find(c => c.id === localChild.id);
+          if (sentChild && localChild.id === remoteChild.id) mergedChild.tasks = rebaseList(mergedChild.tasks, sentChild.tasks, localChild.tasks);
         }
         mergedChildren.push(mergedChild);
       }
@@ -828,28 +861,29 @@ function rebaseList(server, sent, local) {
   const key = x => x?.id ?? JSON.stringify(x);
   const was = new Map(sent.map(x => [key(x), JSON.stringify(x)]));
   const now = new Map(local.map(x => [key(x), x]));
-  const changed = local.filter(x => was.get(key(x)) !== JSON.stringify(x));   // ajoutés ou modifiés localement
-  const drop = new Set([...was.keys()].filter(k => !now.has(k)).concat(changed.map(key)));
-  return [...server.filter(x => !drop.has(key(x))), ...changed];
+  const changed = new Map(local.filter(x => was.get(key(x)) !== JSON.stringify(x)).map(x => [key(x), x]));   // ajoutés ou modifiés localement
+  const out = server.filter(x => was.has(key(x)) ? now.has(key(x)) : true).map(x => changed.get(key(x)) ?? x);   // modifiés: à leur place
+  const have = new Set(out.map(key));
+  return [...out, ...[...changed.values()].filter(x => !have.has(key(x)))];
 }
 function stripUi(f) { const { role, tab, activeChild, memberInfo, ...rest } = f; return rest; }
 async function save() { return await persistFamily(); }
 
 /* ── écrans enfant & parent ── */
 
-function taskRow(t, i, small) {
+function taskRow(task, i, small) {
   const sz = small ? 22 : 26;
-  const freqLabel = { unique: '🎯', daily: '📅', weekly: '📆', monthly: '🗓️' }[t.frequency || 'daily'];
+  const freqLabel = { unique: '🎯', daily: '📅', weekly: '📆', monthly: '🗓️' }[task.frequency || 'daily'];
   return `
-  <div class="card elev-sm${t.done ? ' dim' : ''}" style="flex-direction:row;align-items:center;gap:12px;padding:${small ? 12 : 14}px">
-    ${small ? '' : `<div class="task-icon">${t.icon || '⭐'}</div>`}
-    <button class="check${t.done ? ' done' : ''}" style="width:${sz}px;height:${sz}px" data-action="toggle-task" data-i="${i}" aria-label="${t.done ? 'Fait' : 'À faire'}">${t.done ? '✓' : ''}</button>
+  <div class="card elev-sm${task.done ? ' dim' : ''}" style="flex-direction:row;align-items:center;gap:12px;padding:${small ? 12 : 14}px">
+    ${small ? '' : `<div class="task-icon">${task.icon || '⭐'}</div>`}
+    <button class="check${task.done ? ' done' : ''}" style="width:${sz}px;height:${sz}px" data-action="toggle-task" data-i="${i}" aria-label="${esc(t(task.done ? 'ui.task.done' : 'ui.task.todo'))}">${task.done ? '✓' : ''}</button>
     <div style="flex:1">
-      <div class="card-title" style="font-size:${small ? 14 : 15}px${t.done ? ';text-decoration:line-through' : ''}">${esc(t.name)}</div>
-      ${loot(t.xp, t.gold)}${t.frequency ? ` <span class="tag tag-neutral" style="margin-top:4px">${freqLabel}</span>` : ''}
+      <div class="card-title" style="font-size:${small ? 14 : 15}px${task.done ? ';text-decoration:line-through' : ''}">${esc(task.name)}</div>
+      ${loot(task.xp, task.gold)}${task.frequency ? ` <span class="tag tag-neutral" style="margin-top:4px">${freqLabel}</span>` : ''}
     </div>
-    ${small && !t.done && t.id ? `<button class="btn btn-icon btn-ghost" data-action="remind-task" data-i="${i}" aria-label="Envoyer un rappel" title="Envoyer un rappel">🔔</button>` : ''}
-    ${small ? `<button class="btn btn-icon btn-ghost" data-action="del-task" data-i="${i}" aria-label="Supprimer">✕</button>` : ''}
+    ${small && !task.done && task.id ? `<button class="btn btn-icon btn-ghost" data-action="remind-task" data-i="${i}" aria-label="${esc(t('ui.task.remind'))}" title="${esc(t('ui.task.remind'))}">🔔</button>` : ''}
+    ${small ? `<button class="btn btn-icon btn-ghost" data-action="del-task" data-i="${i}" aria-label="${esc(t('ui.common.delete'))}">✕</button>` : ''}
   </div>`;
 }
 
@@ -858,14 +892,14 @@ function screenAccueil() {
   return `
   <div style="padding:22px 20px 4px;display:flex;align-items:flex-start;justify-content:space-between">
     <div>
-      <div style="font-size:13px;color:var(--color-text-muted)">Salut 👋</div>
+      <div style="font-size:13px;color:var(--color-text-muted)">${esc(t('ui.home.hello'))}</div>
       <h2 style="margin:2px 0 0;font-size:26px">${esc(c.name)}</h2>
     </div>
     <div style="display:flex;align-items:center;gap:6px;background:var(--tint-accent);color:var(--color-accent-800);padding:8px 14px;border-radius:999px;font-family:var(--font-heading);font-size:16px">🪙 ${c.gold}</div>
   </div>
   <div style="margin:12px 20px 0;padding:12px 16px;border-radius:var(--radius-lg);background:var(--tint-accent-2);display:flex;flex-direction:column;gap:6px">
     <div style="display:flex;align-items:baseline;justify-content:space-between">
-      <span style="font-family:var(--font-heading);font-size:16px;color:var(--color-accent-2-800)">⚔️ Niveau ${level(c.xp)}</span>
+      <span style="font-family:var(--font-heading);font-size:16px;color:var(--color-accent-2-800)">${esc(t('ui.home.level', { level: level(c.xp) }))}</span>
       <span style="font-size:12px;color:var(--color-accent-2-800)">${c.xp % LVL_XP}/${LVL_XP} XP</span>
     </div>
     <div style="height:8px;border-radius:999px;background:color-mix(in srgb, var(--color-accent-2-500) 30%, transparent);overflow:hidden">
@@ -885,8 +919,8 @@ function screenAccueil() {
     return `
     <div style="margin:10px 20px 0;padding:12px 16px;border-radius:var(--radius-lg);background:var(--glass-bg);border:1px solid var(--glass-border);box-shadow:var(--glass-shadow);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);display:flex;flex-direction:column;gap:6px">
       <div style="display:flex;align-items:center;justify-content:space-between">
-        <span style="font-family:var(--font-heading);font-size:15px">🎯 Mission du jour · ${doneN}/${daily.length}</span>
-        ${got ? '<span class="tag tag-accent-2">Bonus reçu 🎁</span>' : loot(dailyBonus.xp, dailyBonus.gold).replaceAll('margin-top:4px', '')}
+        <span style="font-family:var(--font-heading);font-size:15px">${esc(t('ui.home.mission', { done: doneN, total: daily.length }))}</span>
+        ${got ? `<span class="tag tag-accent-2">${esc(t('ui.home.bonusReceived'))}</span>` : loot(dailyBonus.xp, dailyBonus.gold).replaceAll('margin-top:4px', '')}
       </div>
       <div style="height:6px;border-radius:999px;background:var(--tint-neutral);overflow:hidden">
         <div style="height:100%;width:${doneN / daily.length * 100}%;background:var(--color-accent-500);border-radius:999px"></div>
@@ -895,25 +929,25 @@ function screenAccueil() {
   })()}
   <div style="padding:10px 20px 0">${pushStatusCard()}</div>
   <div style="padding:10px 20px 0"><div class="card elev-sm">
-    <button class="btn btn-secondary btn-block" data-action="ap-toggle" aria-expanded="${apOpen}">🎨 Apparence</button>
+    <button class="btn btn-secondary btn-block" data-action="ap-toggle" aria-expanded="${apOpen}">${esc(t('ui.appearance.button'))}</button>
     ${apOpen ? appearanceBlock() : ''}
   </div></div>
-  <div style="padding:14px 20px 6px" class="kicker">Quêtes du jour · ${frDate()}</div>
+  <div style="padding:14px 20px 6px" class="kicker">${esc(t('ui.home.questsOfDay', { date: frDate() }))}</div>
   <div class="deck deck-2" style="padding:4px 20px 16px">
-    ${c.tasks.map((t, i) => taskRow(t, i, false)).join('') || "<p class='text-muted' style='padding-top:8px'>Aucune quête pour aujourd'hui 🎉</p>"}
+    ${c.tasks.map((task, i) => taskRow(task, i, false)).join('') || `<p class='text-muted' style='padding-top:8px'>${esc(t('ui.home.noQuests'))}</p>`}
   </div>
-  <div style="padding:14px 20px 4px" class="kicker">💡 Proposer une quête</div>
+  <div style="padding:14px 20px 4px" class="kicker">${esc(t('ui.home.proposeKicker'))}</div>
   <div style="padding:0 20px 20px;display:flex;flex-direction:column;gap:8px;flex:1">
     <div class="card elev-sm" style="gap:8px">
-      <div class="field" style="margin:0"><label>Nom de la quête</label><input class="input" id="propose-quest-name" placeholder="Ex : Laver la voiture"></div>
-      <button class="btn btn-primary btn-block" data-action="propose-quest">Proposer aux parents</button>
+      <div class="field" style="margin:0"><label>${esc(t('ui.home.questName'))}</label><input class="input" id="propose-quest-name" dir="auto" placeholder="${esc(t('ui.home.questPlaceholder'))}"></div>
+      <button class="btn btn-primary btn-block" data-action="propose-quest">${esc(t('ui.home.propose'))}</button>
     </div>
   </div>`;
 }
 
 // formulaire de note de l'enfant: conservé en cas de refus (render() redessine les champs)
 let gradeForm = {};
-const gradeHint = () => `Note invalide: écris un nombre (15,5), une fraction (17/20) ou une appréciation (${(state.gradeScale?.length ? state.gradeScale : Grades.DEFAULT_SCALE).map(r => r.labels[0]).join(', ')}).`;
+const gradeHint = () => t('ui.grades.hint', { labels: (state.gradeScale?.length ? state.gradeScale : Grades.DEFAULT_SCALE).map(r => r.labels[0]).join(', ') });
 function screenNotes() {
   if (state) normalizeFamilyData(state);
   const c = child();
@@ -928,20 +962,20 @@ function screenNotes() {
 
   return `
   <div style="padding:22px 20px 4px">
-    <h2 style="margin:0;font-size:24px">Mes notes 📘</h2>
-    <p style="margin:6px 0 0;font-size:13px;color:var(--color-text-muted)">Soumet tes notes pour gagner de l'or !</p>
+    <h2 style="margin:0;font-size:24px">${esc(t('ui.childGrades.title'))}</h2>
+    <p style="margin:6px 0 0;font-size:13px;color:var(--color-text-muted)">${esc(t('ui.childGrades.subtitle'))}</p>
   </div>
   <div style="padding:16px 20px;display:flex;flex-direction:column;gap:14px;flex:1;overflow:auto">
     ${approved.length > 0 ? `
     <div>
-      <div class="kicker" style="margin-bottom:10px">Notes approuvées ✅</div>
+      <div class="kicker" style="margin-bottom:10px">${esc(t('ui.childGrades.approved'))}</div>
       ${approved.map(r => `
       <div class="card elev-sm" style="gap:8px;margin-bottom:10px">
         <div style="display:flex;align-items:center;justify-content:space-between">
           <span class="card-title" style="font-size:15px">${esc(r.subject)}</span>
           ${loot(0, r.gold)}
         </div>
-        <div class="field" style="margin:0"><label>Note</label>
+        <div class="field" style="margin:0"><label>${esc(t('ui.childGrades.grade'))}</label>
           <input class="input" value="${esc(r.grade)}" readonly>
         </div>
       </div>`).join('')}
@@ -949,37 +983,37 @@ function screenNotes() {
 
     ${pending.length > 0 ? `
     <div>
-      <div class="kicker" style="margin-bottom:10px">En attente d'approbation ⏳</div>
+      <div class="kicker" style="margin-bottom:10px">${esc(t('ui.childGrades.pending'))}</div>
       ${pending.map(r => `
       <div class="card elev-sm dim" style="gap:8px;margin-bottom:10px">
         <div style="display:flex;align-items:center;justify-content:space-between">
           <span class="card-title" style="font-size:15px">${esc(r.subject)}</span>
           <span class="tag tag-accent">${esc(r.gold)} 🪙</span>
         </div>
-        <div class="field" style="margin:0"><label>Note</label>
+        <div class="field" style="margin:0"><label>${esc(t('ui.childGrades.grade'))}</label>
           <input class="input" value="${esc(r.grade)}" readonly>
         </div>
       </div>`).join('')}
     </div>` : ''}
 
     <div>
-      <div class="kicker" style="margin-bottom:10px">Soumettre une note</div>
+      <div class="kicker" style="margin-bottom:10px">${esc(t('ui.childGrades.submitKicker'))}</div>
       <div class="card elev-sm" style="gap:12px;padding:16px">
         <div class="field">
-          <label for="grade-subject">Matière</label>
-          <input class="input" id="grade-subject" placeholder="Ex : Mathématiques" value="${esc(gradeForm.subject || '')}">
+          <label for="grade-subject">${esc(t('ui.childGrades.subject'))}</label>
+          <input class="input" id="grade-subject" dir="auto" placeholder="${esc(t('ui.childGrades.subjectPlaceholder'))}" value="${esc(gradeForm.subject || '')}">
         </div>
         <div class="field">
-          <label for="grade-value">Note obtenue</label>
-          <input class="input" id="grade-value" inputmode="decimal" placeholder="Ex : 15,5" value="${esc(gradeForm.grade || '')}" aria-describedby="grade-help">
-          <small id="grade-help" style="color:var(--color-text-muted)">15,5, 17/20 ou TB</small>
+          <label for="grade-value">${esc(t('ui.childGrades.value'))}</label>
+          <input class="input" id="grade-value" inputmode="decimal" placeholder="${esc(t('ui.childGrades.valuePlaceholder'))}" value="${esc(gradeForm.grade || '')}" aria-describedby="grade-help">
+          <small id="grade-help" style="color:var(--color-text-muted)">${esc(t('ui.childGrades.help'))}</small>
           ${gradeForm.err ? `<p id="grade-error" role="alert" style="margin:4px 0 0;color:var(--color-accent-700);font-size:13px;overflow-wrap:anywhere">${esc(gradeForm.err)}</p>` : ''}
         </div>
         <div class="field">
-          <label for="grade-gold">Or demandé</label>
-          <input class="input" id="grade-gold" type="number" min="0" placeholder="Ex : 20" value="${esc(gradeForm.gold || '')}">
+          <label for="grade-gold">${esc(t('ui.childGrades.gold'))}</label>
+          <input class="input" id="grade-gold" type="number" min="0" placeholder="${esc(t('ui.childGrades.goldPlaceholder'))}" value="${esc(gradeForm.gold || '')}">
         </div>
-        <button class="btn btn-primary btn-block" data-action="submit-grade">Soumettre</button>
+        <button class="btn btn-primary btn-block" data-action="submit-grade">${esc(t('ui.childGrades.submit'))}</button>
       </div>
     </div>
   </div>`;
@@ -1001,13 +1035,13 @@ function screenRecompenses() {
   const next = nextReward(c.gold, mine.filter(r => r.lvl <= lv));
   const pct = next ? Math.min(100, Math.round(c.gold / next.cost * 100)) : 100;
   const hist = requests.filter(r => r.child === c.name);
-  const statusTag = { approved: '<span class="tag tag-accent-2">Achetée ✅</span>', pending: '<span class="tag tag-neutral">En attente</span>', refused: '<span class="tag tag-accent">Refusée</span>' };
+  const statusTag = { approved: `<span class="tag tag-accent-2">${esc(t('ui.shop.bought'))}</span>`, pending: `<span class="tag tag-neutral">${esc(t('ui.shop.pending'))}</span>`, refused: `<span class="tag tag-accent">${esc(t('ui.shop.refused'))}</span>` };
   return `
-  <div style="padding:22px 20px 4px"><h2 style="margin:0;font-size:24px">Boutique 🛒</h2></div>
+  <div style="padding:22px 20px 4px"><h2 style="margin:0;font-size:24px">${esc(t('ui.shop.title'))}</h2></div>
   <div style="margin:14px 20px 18px;padding:16px;border-radius:var(--radius-lg);background:var(--tint-accent);display:flex;flex-direction:column;gap:8px">
     <div style="display:flex;align-items:baseline;justify-content:space-between">
       <span style="font-family:var(--font-heading);font-size:22px;color:var(--color-accent-800)">🪙 ${c.gold}</span>
-      <span style="font-size:12px;color:var(--color-accent-800)">${next ? `prochain article à ${next.cost} 🪙` : 'Tout est à portée de bourse !'}</span>
+      <span style="font-size:12px;color:var(--color-accent-800)">${esc(next ? t('ui.shop.next', { cost: next.cost }) : t('ui.shop.allAffordable'))}</span>
     </div>
     <div style="height:8px;border-radius:999px;background:color-mix(in srgb, var(--color-accent-500) 30%, transparent);overflow:hidden">
       <div style="height:100%;width:${pct}%;background:var(--color-accent-600);border-radius:999px"></div>
@@ -1022,39 +1056,39 @@ function screenRecompenses() {
       <div class="card elev-sm shop-item${locked || manque > 0 ? ' dim' : ''}" style="flex-direction:row;align-items:center;gap:12px">
         <div class="shop-ico" style="font-size:24px">${locked ? '🔒' : r.icon}</div>
         <div style="flex:1"><div class="card-title" style="font-size:15px">${esc(r.name)}</div>
-          <span class="tag tag-outline">${r.cost} 🪙</span>${r.lvl > 1 ? ` <span class="tag ${locked ? 'tag-accent' : 'tag-accent-2'}">Niv. ${r.lvl}</span>` : ''}</div>
+          <span class="tag tag-outline">${r.cost} 🪙</span>${r.lvl > 1 ? ` <span class="tag ${locked ? 'tag-accent' : 'tag-accent-2'}">${esc(t('ui.shop.level', { level: r.lvl }))}</span>` : ''}</div>
         ${locked
-          ? `<button class="btn btn-secondary" disabled>🔒 Niv. ${r.lvl}</button>`
+          ? `<button class="btn btn-secondary" disabled>${esc(t('ui.shop.locked', { level: r.lvl }))}</button>`
           : manque > 0
-            ? `<button class="btn btn-secondary" disabled>manque ${manque} 🪙</button>`
+            ? `<button class="btn btn-secondary" disabled>${esc(t('ui.shop.missing', { gold: manque }))}</button>`
             : pending
-              ? `<button class="btn btn-secondary" disabled>Commandé</button>`
-              : `<button class="btn btn-primary" data-action="request-reward" data-i="${r.i}">Acheter</button>`}
+              ? `<button class="btn btn-secondary" disabled>${esc(t('ui.shop.ordered'))}</button>`
+              : `<button class="btn btn-primary" data-action="request-reward" data-i="${r.i}">${esc(t('ui.shop.buy'))}</button>`}
       </div>`;
     }).join('')}
   </div>
-  <div style="padding:20px 20px 8px" class="kicker">Mes achats</div>
+  <div style="padding:20px 20px 8px" class="kicker">${esc(t('ui.shop.myPurchases'))}</div>
   <div style="padding:0 20px 24px;display:flex;flex-direction:column;gap:8px">
     ${hist.map(r => `
     <div style="display:flex;align-items:center;justify-content:space-between;font-size:13px">
       <span>${r.icon} ${esc(r.name)}</span>${statusTag[r.status]}
-    </div>`).join('') || "<p class='text-muted' style='font-size:13px'>Aucune demande pour l'instant.</p>"}
+    </div>`).join('') || `<p class='text-muted' style='font-size:13px'>${esc(t('ui.shop.noRequests'))}</p>`}
   </div>
-  <div style="padding:0 20px 8px" class="kicker">Mes idées d'articles</div>
+  <div style="padding:0 20px 8px" class="kicker">${esc(t('ui.shop.myIdeas'))}</div>
   <div style="padding:0 20px 24px;display:flex;flex-direction:column;gap:8px">
     ${state.proposals.map((p, i) => (p.child !== c.name || p.type === 'quest' || !['pending', 'refused'].includes(p.status)) ? '' : `
     <div style="display:flex;align-items:center;justify-content:space-between;font-size:13px">
       <span>💡 ${esc(p.name)} (${esc(p.cost)} 🪙)</span>
       <div style="display:flex;align-items:center;gap:6px">
-        ${p.status === 'refused' ? '<span class="tag tag-accent">Refusée</span>' : '<span class="tag tag-neutral">En attente</span>'}
-        <button class="btn btn-icon btn-ghost" data-action="del-proposal" data-i="${i}" aria-label="Retirer">✕</button>
+        ${p.status === 'refused' ? statusTag.refused : statusTag.pending}
+        <button class="btn btn-icon btn-ghost" data-action="del-proposal" data-i="${i}" aria-label="${esc(t('ui.shop.withdraw'))}">✕</button>
       </div>
     </div>`).join('')}
     <div class="card elev-sm" style="gap:8px;margin-top:6px">
-      <div class="card-title" style="font-size:14px">💡 Proposer un article</div>
-      <div class="field" style="margin:0"><label>Mon idée</label><input class="input" id="proposal-name" placeholder="Ex : Aller à la piscine"></div>
-      <div class="field" style="margin:0"><label>Prix proposé (🪙)</label><input class="input" id="proposal-cost" type="number" min="1" placeholder="Ex : 60"></div>
-      <button class="btn btn-secondary btn-block" data-action="propose-reward">Envoyer aux parents</button>
+      <div class="card-title" style="font-size:14px">${esc(t('ui.shop.proposeTitle'))}</div>
+      <div class="field" style="margin:0"><label>${esc(t('ui.shop.idea'))}</label><input class="input" id="proposal-name" dir="auto" placeholder="${esc(t('ui.shop.ideaPlaceholder'))}"></div>
+      <div class="field" style="margin:0"><label>${esc(t('ui.shop.price'))}</label><input class="input" id="proposal-cost" type="number" min="1" placeholder="${esc(t('ui.shop.pricePlaceholder'))}"></div>
+      <button class="btn btn-secondary btn-block" data-action="propose-reward">${esc(t('ui.shop.send'))}</button>
     </div>
   </div>`;
 }
@@ -1064,65 +1098,68 @@ function childSeg() {
     `<label class="seg-opt"><input type="radio" name="child" value="${i}"${i === state.activeChild ? ' checked' : ''}><span>${esc(c.name)}</span></label>`).join('')}</div>`;
 }
 
-const DAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];   // 0 = lundi
+const DAY_KEYS = ['ui.day.mon', 'ui.day.tue', 'ui.day.wed', 'ui.day.thu', 'ui.day.fri', 'ui.day.sat', 'ui.day.sun'];   // 0 = lundi
+const dayName = d => t(DAY_KEYS[d]);
 // options « Quête » du formulaire de rappel: les quêtes de l'enfant choisi
-const remQuestOptions = childId => `<option value="">Toutes les quêtes</option>${[...new Set((state.children.find(k => k.id === childId)?.tasks || []).map(t => t.name))].map(q => `<option value="${esc(q)}">${esc(q)}</option>`).join('')}`;
+const remQuestOptions = childId => `<option value="">${esc(t('ui.reminders.allQuests'))}</option>${[...new Set((state.children.find(k => k.id === childId)?.tasks || []).map(t => t.name))].map(q => `<option value="${esc(q)}">${esc(q)}</option>`).join('')}`;
 function remindersBlock() {
   const kids = state.children || [];
   return `
-    <div style="padding:8px 0 0" class="kicker">🔔 Rappels</div>
+    <div style="padding:8px 0 0" class="kicker">${esc(t('ui.reminders.title'))}</div>
     ${(state.reminders || []).map((r, i) => `
     <div class="card elev-sm reminder-row" style="flex-direction:row;align-items:center;gap:10px;padding:12px">
       <div style="flex:1;min-width:0">
-        <div class="card-title" style="font-size:14px">${esc(kids.find(k => k.id === r.childId)?.name || '?')} · ${esc(r.questName || 'Toutes les quêtes')}</div>
-        <div style="font-size:12px;color:var(--color-text-muted)">${r.days.map(d => DAYS[d]).join(', ')} à ${esc(r.time)}</div>
+        <div class="card-title" style="font-size:14px">${esc(kids.find(k => k.id === r.childId)?.name || '?')} · ${esc(r.questName || t('ui.reminders.allQuests'))}</div>
+        <div style="font-size:12px;color:var(--color-text-muted)">${esc(t('ui.reminders.when', { days: r.days.map(dayName).join(', '), time: r.time }))}</div>
       </div>
-      <input type="checkbox" data-action="toggle-reminder" data-i="${i}"${r.enabled ? ' checked' : ''} aria-label="Rappel actif" style="width:22px;height:22px">
-      <button class="btn btn-icon btn-ghost" data-action="del-reminder" data-i="${i}" aria-label="Supprimer le rappel">✕</button>
-    </div>`).join('') || '<p class="text-muted" style="font-size:13px">Aucun rappel planifié.</p>'}
+      <input type="checkbox" data-action="toggle-reminder" data-i="${i}"${r.enabled ? ' checked' : ''} aria-label="${esc(t('ui.reminders.active'))}" style="width:22px;height:22px">
+      <button class="btn btn-icon btn-ghost" data-action="del-reminder" data-i="${i}" aria-label="${esc(t('ui.reminders.delete'))}">✕</button>
+    </div>`).join('') || `<p class="text-muted" style="font-size:13px">${esc(t('ui.reminders.none'))}</p>`}
     <div class="card elev-sm" style="gap:8px">
-      <div class="card-title" style="font-size:14px">+ Nouveau rappel</div>
+      <div class="card-title" style="font-size:14px">${esc(t('ui.reminders.new'))}</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <div class="field" style="margin:0;flex:1;min-width:120px"><label for="rem-child">Enfant</label><select class="input" id="rem-child" style="width:100%">${kids.map((k, i) => `<option value="${esc(k.id)}"${i === state.activeChild ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}</select></div>
-        <div class="field" style="margin:0;flex:1;min-width:120px"><label for="rem-quest">Quête</label><select class="input" id="rem-quest" style="width:100%">${remQuestOptions((kids[state.activeChild] || kids[0])?.id)}</select></div>
+        <div class="field" style="margin:0;flex:1;min-width:120px"><label for="rem-child">${esc(t('ui.reminders.child'))}</label><select class="input" id="rem-child" style="width:100%">${kids.map((k, i) => `<option value="${esc(k.id)}"${i === state.activeChild ? ' selected' : ''}>${esc(k.name)}</option>`).join('')}</select></div>
+        <div class="field" style="margin:0;flex:1;min-width:120px"><label for="rem-quest">${esc(t('ui.reminders.quest'))}</label><select class="input" id="rem-quest" style="width:100%">${remQuestOptions((kids[state.activeChild] || kids[0])?.id)}</select></div>
       </div>
-      <div style="display:flex;gap:4px;flex-wrap:wrap">${DAYS.map((d, i) => `<label style="display:flex;align-items:center;gap:3px;font-size:13px"><input type="checkbox" name="rem-day" value="${i}">${d}</label>`).join('')}</div>
-      <div class="field" style="margin:0"><label for="rem-time">Heure</label><input class="input" id="rem-time" type="time" value="17:00"></div>
-      <button class="btn btn-secondary btn-block" data-action="add-reminder">Ajouter le rappel</button>
+      <div style="display:flex;gap:4px;flex-wrap:wrap">${DAY_KEYS.map((_, i) => `<label style="display:flex;align-items:center;gap:3px;font-size:13px"><input type="checkbox" name="rem-day" value="${i}">${esc(dayName(i))}</label>`).join('')}</div>
+      <div class="field" style="margin:0"><label for="rem-time">${esc(t('ui.reminders.time'))}</label><input class="input" id="rem-time" type="time" value="17:00"></div>
+      <button class="btn btn-secondary btn-block" data-action="add-reminder">${esc(t('ui.reminders.add'))}</button>
     </div>`;
 }
 
+const FREQS = [['unique', 'ui.quests.freq.unique'], ['daily', 'ui.quests.freq.daily'], ['weekly', 'ui.quests.freq.weekly'], ['monthly', 'ui.quests.freq.monthly']];
+const freqOptions = () => FREQS.map(([v, k]) => `<option value="${v}"${v === 'daily' ? ' selected' : ''}>${esc(t(k))}</option>`).join('');
 let eventEdit = null;   // id de l'événement en cours de modification
 const MULTS = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
 function eventsBlock() {
   const kids = state.children || [], e = (state.events || []).find(x => x.id === eventEdit) || {};
   const day = Events.parisDay(), sel = (id, v) => `<select class="input" id="${id}" style="width:100%">${MULTS.map(m => `<option value="${m}"${m === (v || 1) ? ' selected' : ''}>×${multLabel(m)}</option>`).join('')}</select>`;
   return `
-    <div style="padding:8px 0 0" class="kicker">🎉 Événements</div>
+    <div style="padding:8px 0 0" class="kicker">${esc(t('ui.events.title'))}</div>
     ${(state.events || []).map((ev, i) => `
     <div class="card elev-sm event-row" style="flex-direction:row;align-items:center;gap:10px;padding:12px">
       <div style="flex:1;min-width:0">
-        <div class="card-title" style="font-size:14px;overflow-wrap:anywhere">${esc(ev.name)} · ${esc(multText(ev) || 'aucun bonus')}</div>
-        <div style="font-size:12px;color:var(--color-text-muted)">${xsDay(ev.start)} → ${xsDay(ev.end)} · ${ev.childIds?.length ? esc(ev.childIds.map(id => kids.find(k => k.id === id)?.name || '?').join(', ')) : 'Tous les enfants'}</div>
+        <div class="card-title" style="font-size:14px;overflow-wrap:anywhere">${esc(ev.name)} · ${esc(multText(ev) || t('ui.events.noBonus'))}</div>
+        <div style="font-size:12px;color:var(--color-text-muted)">${esc(xsDay(ev.start))} ${flipArrows('→')} ${esc(xsDay(ev.end))} · ${esc(ev.childIds?.length ? ev.childIds.map(id => kids.find(k => k.id === id)?.name || '?').join(', ') : t('ui.events.allChildren'))}</div>
       </div>
-      <button class="btn btn-icon btn-ghost" data-action="edit-event" data-i="${i}" aria-label="Modifier l'événement">✎</button>
-      <button class="btn btn-icon btn-ghost" data-action="del-event" data-i="${i}" aria-label="Supprimer l'événement">✕</button>
-    </div>`).join('') || '<p class="text-muted" style="font-size:13px">Aucun événement.</p>'}
+      <button class="btn btn-icon btn-ghost" data-action="edit-event" data-i="${i}" aria-label="${esc(t('ui.events.edit'))}">✎</button>
+      <button class="btn btn-icon btn-ghost" data-action="del-event" data-i="${i}" aria-label="${esc(t('ui.events.delete'))}">✕</button>
+    </div>`).join('') || `<p class="text-muted" style="font-size:13px">${esc(t('ui.events.none'))}</p>`}
     <div class="card elev-sm" style="gap:8px">
-      <div class="card-title" style="font-size:14px">${e.id ? '✎ Modifier l\'événement' : '+ Nouvel événement'}</div>
-      <div class="field" style="margin:0"><label for="ev-name">Nom</label><input class="input" id="ev-name" maxlength="60" placeholder="Ex : Vacances" value="${esc(e.name || '')}"></div>
+      <div class="card-title" style="font-size:14px">${esc(t(e.id ? 'ui.events.editTitle' : 'ui.events.new'))}</div>
+      <div class="field" style="margin:0"><label for="ev-name">${esc(t('ui.events.name'))}</label><input class="input" id="ev-name" dir="auto" maxlength="60" placeholder="${esc(t('ui.events.namePlaceholder'))}" value="${esc(e.name || '')}"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <div class="field" style="margin:0;flex:1 1 150px;min-width:0"><label for="ev-start">Du</label><input class="input" id="ev-start" type="date" value="${esc(e.start || day)}" style="width:100%"></div>
-        <div class="field" style="margin:0;flex:1 1 150px;min-width:0"><label for="ev-end">Au</label><input class="input" id="ev-end" type="date" value="${esc(e.end || day)}" style="width:100%"></div>
+        <div class="field" style="margin:0;flex:1 1 150px;min-width:0"><label for="ev-start">${esc(t('ui.events.from'))}</label><input class="input" id="ev-start" type="date" value="${esc(e.start || day)}" style="width:100%"></div>
+        <div class="field" style="margin:0;flex:1 1 150px;min-width:0"><label for="ev-end">${esc(t('ui.events.to'))}</label><input class="input" id="ev-end" type="date" value="${esc(e.end || day)}" style="width:100%"></div>
       </div>
       <div style="display:flex;gap:8px">
         <div class="field" style="margin:0;flex:1"><label for="ev-xp">XP</label>${sel('ev-xp', e.xpMult)}</div>
-        <div class="field" style="margin:0;flex:1"><label for="ev-gold">Or 🪙</label>${sel('ev-gold', e.goldMult)}</div>
+        <div class="field" style="margin:0;flex:1"><label for="ev-gold">${esc(t('ui.common.goldLabel'))}</label>${sel('ev-gold', e.goldMult)}</div>
       </div>
-      <div style="font-size:13px;color:var(--color-text-muted)">Enfants (aucun coché = tous)</div>
+      <div style="font-size:13px;color:var(--color-text-muted)">${esc(t('ui.events.children'))}</div>
       <div style="display:flex;gap:10px;flex-wrap:wrap">${kids.map(k => `<label style="display:flex;align-items:center;gap:4px;font-size:14px"><input type="checkbox" name="ev-child" value="${esc(k.id)}"${e.childIds?.includes(k.id) ? ' checked' : ''}>${esc(k.name)}</label>`).join('')}</div>
-      <button class="btn btn-secondary btn-block" data-action="save-event">${e.id ? 'Enregistrer l\'événement' : 'Ajouter l\'événement'}</button>
-      ${e.id ? '<button class="btn btn-ghost btn-block" data-action="cancel-event">Annuler</button>' : ''}
+      <button class="btn btn-secondary btn-block" data-action="save-event">${esc(t(e.id ? 'ui.events.save' : 'ui.events.add'))}</button>
+      ${e.id ? `<button class="btn btn-ghost btn-block" data-action="cancel-event">${esc(t('ui.common.cancel'))}</button>` : ''}
     </div>`;
 }
 
@@ -1136,18 +1173,18 @@ function screenTaches() {
   const pending = (state.taskRequests || []).filter(t => t.child === c.name && t.status === 'pending');
   return `
   <div style="padding:22px 20px 4px">
-    <h2 style="margin:0;font-size:22px">Quêtes</h2>
+    <h2 style="margin:0;font-size:22px">${esc(t('ui.quests.title'))}</h2>
     ${childSeg()}
   </div>
   ${pending.length > 0 ? `
-  <div style="padding:14px 20px 4px" class="kicker">⏳ Tâches en attente (${pending.length})</div>
+  <div style="padding:14px 20px 4px" class="kicker">${esc(t('ui.quests.pending', { count: pending.length }))}</div>
   <div style="padding:0 20px 10px">
     ${pending.map((req) => {
       const realIdx = (state.taskRequests || []).findIndex(r => r === req);
       const task = child().tasks[req.taskIndex];
       const freq = task?.frequency || 'daily';
       const freqLabel = { unique: '🎯', daily: '📅', weekly: '📆', monthly: '🗓️' }[freq];
-      const date = new Date(req.submittedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      const date = esc(I18n.fmtDate(req.submittedAt, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }));
       return `
     <div class="card elev-sm" style="gap:8px;margin-bottom:10px">
       <div style="display:flex;align-items:center;justify-content:space-between">
@@ -1156,54 +1193,54 @@ function screenTaches() {
       </div>
       <div style="font-size:12px;color:var(--color-text-muted)"><span class="tag tag-neutral">${freqLabel}</span> ${date}</div>
       <div style="display:flex;gap:8px">
-        <button class="btn btn-primary" style="flex:1" data-action="approve-task" data-i="${realIdx}">Valider</button>
-        <button class="btn btn-secondary" style="flex:1" data-action="reject-task" data-i="${realIdx}">Refuser</button>
+        <button class="btn btn-primary" style="flex:1" data-action="approve-task" data-i="${realIdx}">${esc(t('ui.common.validate'))}</button>
+        <button class="btn btn-secondary" style="flex:1" data-action="reject-task" data-i="${realIdx}">${esc(t('ui.common.refuse'))}</button>
       </div>
     </div>`;
     }).join('')}
   </div>` : ''}
-  <div style="padding:14px 20px 4px" class="kicker">Quêtes de ${esc(c.name)}</div>
+  <div style="padding:14px 20px 4px" class="kicker">${esc(t('ui.quests.of', { name: c.name }))}</div>
   <div class="deck deck-2" style="padding:0 20px">
-    ${c.tasks.map((t, i) => taskRow(t, i, true)).join('') || '<p class="text-muted" style="font-size:13px">Aucune quête assignée.</p>'}
+    ${c.tasks.map((t, i) => taskRow(t, i, true)).join('') || `<p class="text-muted" style="font-size:13px">${esc(t('ui.quests.none'))}</p>`}
   </div>
   <div style="padding:10px 20px 24px;display:flex;flex-direction:column;gap:8px;margin-top:auto">
     <div class="card elev-md" style="gap:10px">
-      <div class="card-title" style="font-size:14px">+ Ajouter une quête à ${esc(c.name)}</div>
-      <div class="field" style="margin:0"><label>Nom de la quête</label><input class="input" id="new-task-name" placeholder="Ex : Passer l'aspirateur"></div>
+      <div class="card-title" style="font-size:14px">${esc(t('ui.quests.addTo', { name: c.name }))}</div>
+      <div class="field" style="margin:0"><label>${esc(t('ui.quests.name'))}</label><input class="input" id="new-task-name" dir="auto" placeholder="${esc(t('ui.quests.namePlaceholder'))}"></div>
       <div style="display:flex;gap:8px">
-        <div class="field" style="margin:0;flex:1"><label>XP</label><input class="input" id="new-task-xp" type="number" min="1" placeholder="Ex : 20"></div>
-        <div class="field" style="margin:0;flex:1"><label>Or 🪙</label><input class="input" id="new-task-gold" type="number" min="0" placeholder="Ex : 10"></div>
+        <div class="field" style="margin:0;flex:1"><label>XP</label><input class="input" id="new-task-xp" type="number" min="1" placeholder="${esc(t('ui.common.example', { value: 20 }))}"></div>
+        <div class="field" style="margin:0;flex:1"><label>${esc(t('ui.common.goldLabel'))}</label><input class="input" id="new-task-gold" type="number" min="0" placeholder="${esc(t('ui.common.example', { value: 10 }))}"></div>
       </div>
-      <div class="field" style="margin:0"><label>Fréquence</label><select class="input" id="new-task-freq" style="width:100%"><option value="unique">Tâche unique 🎯</option><option value="daily" selected>Quotidienne 📅</option><option value="weekly">Hebdomadaire 📆</option><option value="monthly">Mensuelle 🗓️</option></select></div>
-      <button class="btn btn-primary btn-block" data-action="add-task">Ajouter la quête</button>
+      <div class="field" style="margin:0"><label>${esc(t('ui.quests.frequency'))}</label><select class="input" id="new-task-freq" style="width:100%">${freqOptions()}</select></div>
+      <button class="btn btn-primary btn-block" data-action="add-task">${esc(t('ui.quests.add'))}</button>
     </div>
 
     ${remindersBlock()}
 
     ${eventsBlock()}
 
-    <div style="padding:8px 0 0" class="kicker">Modèles réutilisables</div>
-    ${state.questList.map((t, i) => `
+    <div style="padding:8px 0 0" class="kicker">${esc(t('ui.templates.title'))}</div>
+    ${state.questList.map((q, i) => `
     <div class="card elev-sm" style="gap:8px">
       <div style="display:flex;align-items:center;gap:8px">
-        <span style="font-size:20px">${t.icon || '⭐'}</span>
-        <div style="flex:1"><div class="card-title" style="font-size:14px">${esc(t.name)}</div>${loot(t.xp, t.gold)}${ { unique: '🎯', daily: '📅', weekly: '📆', monthly: '🗓️' }[t.frequency] ? ` <span class="tag tag-neutral">${ { unique: '🎯', daily: '📅', weekly: '📆', monthly: '🗓️' }[t.frequency]}</span>` : ''}</div>
-        <button class="btn btn-icon btn-ghost" data-action="del-quest-def" data-i="${i}" aria-label="Supprimer le modèle">✕</button>
+        <span style="font-size:20px">${q.icon || '⭐'}</span>
+        <div style="flex:1"><div class="card-title" style="font-size:14px">${esc(q.name)}</div>${loot(q.xp, q.gold)}${ { unique: '🎯', daily: '📅', weekly: '📆', monthly: '🗓️' }[q.frequency] ? ` <span class="tag tag-neutral">${ { unique: '🎯', daily: '📅', weekly: '📆', monthly: '🗓️' }[q.frequency]}</span>` : ''}</div>
+        <button class="btn btn-icon btn-ghost" data-action="del-quest-def" data-i="${i}" aria-label="${esc(t('ui.templates.delete'))}">✕</button>
       </div>
       <div style="display:flex;gap:8px">
-        <button class="btn btn-primary" style="flex:1" data-action="assign-quest" data-i="${i}">Assigner à ${esc(c.name)}</button>
-        <button class="btn btn-secondary" style="flex:1" data-action="assign-quest-all" data-i="${i}">À tous</button>
+        <button class="btn btn-primary" style="flex:1" data-action="assign-quest" data-i="${i}">${esc(t('ui.templates.assignTo', { name: c.name }))}</button>
+        <button class="btn btn-secondary" style="flex:1" data-action="assign-quest-all" data-i="${i}">${esc(t('ui.templates.assignAll'))}</button>
       </div>
-    </div>`).join('') || '<p class="text-muted" style="font-size:13px">Aucun modèle. Crée-en un ci-dessous.</p>'}
+    </div>`).join('') || `<p class="text-muted" style="font-size:13px">${esc(t('ui.templates.none'))}</p>`}
     <div class="card elev-sm" style="gap:8px">
-      <div class="card-title" style="font-size:14px">+ Nouveau modèle</div>
-      <div class="field" style="margin:0"><label>Nom</label><input class="input" id="qd-name" placeholder="Ex : Sortir la poubelle"></div>
+      <div class="card-title" style="font-size:14px">${esc(t('ui.templates.new'))}</div>
+      <div class="field" style="margin:0"><label>${esc(t('ui.templates.name'))}</label><input class="input" id="qd-name" dir="auto" placeholder="${esc(t('ui.templates.namePlaceholder'))}"></div>
       <div style="display:flex;gap:8px">
-        <div class="field" style="margin:0;flex:1"><label>XP</label><input class="input" id="qd-xp" type="number" min="1" placeholder="Ex : 15"></div>
-        <div class="field" style="margin:0;flex:1"><label>Or 🪙</label><input class="input" id="qd-gold" type="number" min="0" placeholder="Ex : 7"></div>
+        <div class="field" style="margin:0;flex:1"><label>XP</label><input class="input" id="qd-xp" type="number" min="1" placeholder="${esc(t('ui.common.example', { value: 15 }))}"></div>
+        <div class="field" style="margin:0;flex:1"><label>${esc(t('ui.common.goldLabel'))}</label><input class="input" id="qd-gold" type="number" min="0" placeholder="${esc(t('ui.common.example', { value: 7 }))}"></div>
       </div>
-      <div class="field" style="margin:0"><label>Fréquence</label><select class="input" id="qd-freq" style="width:100%"><option value="unique">Tâche unique 🎯</option><option value="daily" selected>Quotidienne 📅</option><option value="weekly">Hebdomadaire 📆</option><option value="monthly">Mensuelle 🗓️</option></select></div>
-      <button class="btn btn-secondary btn-block" data-action="add-quest-def">Enregistrer le modèle</button>
+      <div class="field" style="margin:0"><label>${esc(t('ui.quests.frequency'))}</label><select class="input" id="qd-freq" style="width:100%">${freqOptions()}</select></div>
+      <button class="btn btn-secondary btn-block" data-action="add-quest-def">${esc(t('ui.templates.save'))}</button>
     </div>
   </div>`;
 }
@@ -1227,39 +1264,39 @@ function screenSanctions() {
 
   const pending = requests.filter(r => r && r.status === 'pending');
   return `
-  <div style="padding:22px 20px 4px"><h2 style="margin:0;font-size:22px">Boutique &amp; sanctions</h2></div>
+  <div style="padding:22px 20px 4px"><h2 style="margin:0;font-size:22px">${esc(t('ui.parentShop.title'))}</h2></div>
   ${pending.map(r => {
     const qi = requests.indexOf(r);
     return `
     <div style="margin:14px 20px 4px;padding:12px 14px;border-radius:var(--radius-md);background:var(--tint-accent);display:flex;align-items:center;gap:10px">
       <span style="font-size:18px">🛒</span>
-      <div style="flex:1;font-size:13px;color:var(--color-accent-800)"><strong>${esc(r.child)}</strong> veut acheter : ${esc(r.name)} (${esc(r.cost)} 🪙)</div>
+      <div style="flex:1;font-size:13px;color:var(--color-accent-800)">${t('ui.parentShop.wantsToBuy', { child: `<strong>${esc(r.child)}</strong>`, name: esc(r.name), cost: esc(r.cost) })}</div>
     </div>
     <div style="display:flex;gap:8px;padding:8px 20px 4px">
-      <button class="btn btn-primary" style="flex:1" data-action="approve" data-i="${qi}">Approuver</button>
-      <button class="btn btn-secondary" style="flex:1" data-action="refuse" data-i="${qi}">Refuser</button>
+      <button class="btn btn-primary" style="flex:1" data-action="approve" data-i="${qi}">${esc(t('ui.parentShop.approve'))}</button>
+      <button class="btn btn-secondary" style="flex:1" data-action="refuse" data-i="${qi}">${esc(t('ui.common.refuse'))}</button>
     </div>`;
   }).join('')}
-  <div style="padding:20px 20px 8px" class="kicker">Sanctions</div>
+  <div style="padding:20px 20px 8px" class="kicker">${esc(t('ui.sanctions.title'))}</div>
   <div style="padding:0 20px 8px">
     ${childSeg()}
     <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px">
       ${sanctions.map((s, i) => {
         const c = child();
-        const childName = c ? esc(c.name) : 'Enfant';
+        const childName = c ? c.name : t('ui.sanctions.child');
         return `
       <div class="card elev-sm" style="flex-direction:row;align-items:center;gap:10px;padding:10px 14px">
         <div style="flex:1;font-size:14px">${esc(s.name)} <span class="tag tag-accent">-${s.gold} 🪙</span></div>
-        <button class="btn btn-primary" data-action="apply-sanction" data-i="${i}">Appliquer à ${childName}</button>
-        <button class="btn btn-icon btn-ghost" data-action="del-sanction-def" data-i="${i}" aria-label="Supprimer">✕</button>
+        <button class="btn btn-primary" data-action="apply-sanction" data-i="${i}">${esc(t('ui.sanctions.applyTo', { name: childName }))}</button>
+        <button class="btn btn-icon btn-ghost" data-action="del-sanction-def" data-i="${i}" aria-label="${esc(t('ui.common.delete'))}">✕</button>
       </div>`;
-      }).join('') || '<p class="text-muted" style="font-size:13px">Aucune sanction dans la liste.</p>'}
+      }).join('') || `<p class="text-muted" style="font-size:13px">${esc(t('ui.sanctions.none'))}</p>`}
     </div>
     <div class="card elev-sm" style="gap:8px;margin-top:10px">
-      <div class="card-title" style="font-size:14px">+ Ajouter à la liste</div>
-      <div class="field" style="margin:0"><label>Motif</label><input class="input" id="sanction-motif" placeholder="Ex : Croix de conduite à l'école"></div>
-      <div class="field" style="margin:0"><label>Or retiré 🪙</label><input class="input" id="sanction-pts" type="number" min="1" placeholder="Ex : 10"></div>
-      <button class="btn btn-secondary btn-block" data-action="add-sanction-def">Ajouter la sanction</button>
+      <div class="card-title" style="font-size:14px">${esc(t('ui.sanctions.new'))}</div>
+      <div class="field" style="margin:0"><label>${esc(t('ui.sanctions.reason'))}</label><input class="input" id="sanction-motif" dir="auto" placeholder="${esc(t('ui.sanctions.reasonPlaceholder'))}"></div>
+      <div class="field" style="margin:0"><label>${esc(t('ui.sanctions.gold'))}</label><input class="input" id="sanction-pts" type="number" min="1" placeholder="${esc(t('ui.common.example', { value: 10 }))}"></div>
+      <button class="btn btn-secondary btn-block" data-action="add-sanction-def">${esc(t('ui.sanctions.add'))}</button>
     </div>
     ${(() => {
       const c = child();
@@ -1270,63 +1307,63 @@ function screenSanctions() {
     })()}
   </div>
   ${state.proposals.some(p => p.status === 'pending') ? `
-  <div style="padding:16px 20px 8px" class="kicker">Propositions à valider</div>
+  <div style="padding:16px 20px 8px" class="kicker">${esc(t('ui.proposals.title'))}</div>
   <div style="padding:0 20px 8px;display:flex;flex-direction:column;gap:8px">
     ${state.proposals.map((p, i) => p.status !== 'pending' ? '' : `
     <div class="card elev-sm" style="gap:8px">
       ${p.type === 'quest' ? `
-      <div style="font-size:13px"><strong>${esc(p.child)}</strong> propose une quête : 💡 ${esc(p.name)}</div>
+      <div style="font-size:13px">${t('ui.proposals.quest', { child: `<strong>${esc(p.child)}</strong>`, name: esc(p.name) })}</div>
       <div style="display:flex;gap:8px">
-        <div class="field" style="margin:0;flex:1"><label>XP</label><input class="input quest-xp-${i}" type="number" min="1" value="10" placeholder="Ex : 25"></div>
-        <div class="field" style="margin:0;flex:1"><label>Or 🪙</label><input class="input quest-gold-${i}" type="number" min="0" value="5" placeholder="Ex : 10"></div>
+        <div class="field" style="margin:0;flex:1"><label>XP</label><input class="input quest-xp-${i}" type="number" min="1" value="10" placeholder="${esc(t('ui.common.example', { value: 25 }))}"></div>
+        <div class="field" style="margin:0;flex:1"><label>${esc(t('ui.common.goldLabel'))}</label><input class="input quest-gold-${i}" type="number" min="0" value="5" placeholder="${esc(t('ui.common.example', { value: 10 }))}"></div>
       </div>
       <div style="display:flex;gap:8px">
-        <button class="btn btn-primary" style="flex:1" data-action="approve-quest-proposal" data-i="${i}">Accepter</button>
-        <button class="btn btn-secondary" style="flex:1" data-action="refuse-proposal" data-i="${i}">Refuser</button>
+        <button class="btn btn-primary" style="flex:1" data-action="approve-quest-proposal" data-i="${i}">${esc(t('ui.proposals.accept'))}</button>
+        <button class="btn btn-secondary" style="flex:1" data-action="refuse-proposal" data-i="${i}">${esc(t('ui.common.refuse'))}</button>
       </div>
       ` : `
-      <div style="font-size:13px"><strong>${esc(p.child)}</strong> propose : 💡 ${esc(p.name)} <span class="tag tag-outline">proposé : ${esc(p.cost)} 🪙</span></div>
+      <div style="font-size:13px">${t('ui.proposals.reward', { child: `<strong>${esc(p.child)}</strong>`, name: esc(p.name) })} <span class="tag tag-outline">${esc(t('ui.proposals.proposedCost', { cost: p.cost }))}</span></div>
       <div style="display:flex;gap:8px">
-        <div class="field" style="margin:0;flex:1"><label>Prix 🪙</label><input class="input reward-cost-${i}" type="number" min="1" value="${esc(p.cost)}"></div>
-        <div class="field" style="margin:0;flex:1"><label>Niveau requis</label><input class="input reward-lvl-${i}" type="number" min="1" value="1"></div>
+        <div class="field" style="margin:0;flex:1"><label>${esc(t('ui.proposals.price'))}</label><input class="input reward-cost-${i}" type="number" min="1" value="${esc(p.cost)}"></div>
+        <div class="field" style="margin:0;flex:1"><label>${esc(t('ui.rewards.level'))}</label><input class="input reward-lvl-${i}" type="number" min="1" value="1"></div>
       </div>
       <div style="display:flex;gap:8px">
-        <button class="btn btn-primary" style="flex:1" data-action="approve-proposal" data-i="${i}">Accepter</button>
-        <button class="btn btn-secondary" style="flex:1" data-action="refuse-proposal" data-i="${i}">Refuser</button>
+        <button class="btn btn-primary" style="flex:1" data-action="approve-proposal" data-i="${i}">${esc(t('ui.proposals.accept'))}</button>
+        <button class="btn btn-secondary" style="flex:1" data-action="refuse-proposal" data-i="${i}">${esc(t('ui.common.refuse'))}</button>
       </div>
       `}
     </div>`).join('')}
   </div>` : ''}
-  <div style="padding:16px 20px 8px" class="kicker">Articles de la boutique</div>
+  <div style="padding:16px 20px 8px" class="kicker">${esc(t('ui.rewards.title'))}</div>
   <div style="padding:0 20px 24px;display:flex;flex-direction:column;gap:8px">
     ${state.rewards.map((r, i) => `
     <div class="reward-row">
     <div style="display:flex;align-items:center;justify-content:space-between">
       <span style="font-size:14px">${r.icon} ${esc(r.name)}</span>
-      <div style="display:flex;align-items:center;gap:6px"><span class="tag tag-outline">${r.cost} 🪙</span><span class="tag tag-neutral">Niv. ${r.lvl}</span><button class="btn btn-icon btn-ghost" data-action="del-reward" data-i="${i}" aria-label="Supprimer">✕</button></div>
+      <div style="display:flex;align-items:center;gap:6px"><span class="tag tag-outline">${r.cost} 🪙</span><span class="tag tag-neutral">${esc(t('ui.rewards.lvl', { level: r.lvl }))}</span><button class="btn btn-icon btn-ghost" data-action="del-reward" data-i="${i}" aria-label="${esc(t('ui.common.delete'))}">✕</button></div>
     </div>
-    ${state.children.length ? `<details style="margin:4px 0 6px;font-size:13px"><summary style="cursor:pointer;color:var(--color-text-muted)">Par enfant${r.childIds?.length ? ` · réservé à ${esc(state.children.filter(k => r.childIds.includes(k.id)).map(k => k.name).join(', '))}` : ''}${Object.keys(r.prices || {}).length ? ' · prix propres' : ''}</summary>
+    ${state.children.length ? `<details style="margin:4px 0 6px;font-size:13px"><summary style="cursor:pointer;color:var(--color-text-muted)">${esc(t('ui.rewards.perChild'))}${r.childIds?.length ? ` · ${esc(t('ui.rewards.reservedFor', { names: state.children.filter(k => r.childIds.includes(k.id)).map(k => k.name).join(', ') }))}` : ''}${Object.keys(r.prices || {}).length ? ` · ${esc(t('ui.rewards.ownPrices'))}` : ''}</summary>
       <div style="display:flex;flex-direction:column;gap:6px;padding:8px 0">
         ${state.children.map(k => `
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
           <span style="flex:1;min-width:70px">${esc(k.name)}</span>
-          <input class="input" style="width:90px" type="number" min="1" inputmode="numeric" data-price-child="${esc(k.id)}" placeholder="${r.cost}" value="${r.prices?.[k.id] ?? ''}" aria-label="Prix pour ${esc(k.name)}">
-          <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" data-only-child="${esc(k.id)}"${r.childIds?.includes(k.id) ? ' checked' : ''}>Réservé</label>
+          <input class="input" style="width:90px" type="number" min="1" inputmode="numeric" data-price-child="${esc(k.id)}" placeholder="${r.cost}" value="${r.prices?.[k.id] ?? ''}" aria-label="${esc(t('ui.rewards.priceFor', { name: k.name }))}">
+          <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" data-only-child="${esc(k.id)}"${r.childIds?.includes(k.id) ? ' checked' : ''}>${esc(t('ui.rewards.reserved'))}</label>
         </div>`).join('')}
-        <p class="text-muted" style="margin:0;font-size:12px">Prix vide = prix commun (${r.cost} 🪙). Aucun « Réservé » coché = visible par tous.</p>
-        <button class="btn btn-secondary btn-block" data-action="save-reward-kids" data-i="${i}">Enregistrer</button>
+        <p class="text-muted" style="margin:0;font-size:12px">${esc(t('ui.rewards.perChildHelp', { cost: r.cost }))}</p>
+        <button class="btn btn-secondary btn-block" data-action="save-reward-kids" data-i="${i}">${esc(t('ui.common.save'))}</button>
       </div>
     </details>` : ''}
     </div>`).join('')}
     <div class="card elev-sm" style="gap:8px;margin-top:6px">
-      <div class="field" style="margin:0"><label>Nouvel article</label><input class="input" id="new-reward-name" placeholder="Ex : 🚲 Sortie vélo"></div>
+      <div class="field" style="margin:0"><label>${esc(t('ui.rewards.new'))}</label><input class="input" id="new-reward-name" dir="auto" placeholder="${esc(t('ui.rewards.namePlaceholder'))}"></div>
       <div style="display:flex;gap:8px">
-        <div class="field" style="margin:0;flex:1"><label>Prix en or 🪙</label><input class="input" id="new-reward-cost" type="number" min="1" placeholder="Ex : 60"></div>
-        <div class="field" style="margin:0;flex:1"><label>Niveau requis</label><input class="input" id="new-reward-lvl" type="number" min="1" placeholder="Ex : 2"></div>
+        <div class="field" style="margin:0;flex:1"><label>${esc(t('ui.rewards.cost'))}</label><input class="input" id="new-reward-cost" type="number" min="1" placeholder="${esc(t('ui.common.example', { value: 60 }))}"></div>
+        <div class="field" style="margin:0;flex:1"><label>${esc(t('ui.rewards.level'))}</label><input class="input" id="new-reward-lvl" type="number" min="1" placeholder="${esc(t('ui.common.example', { value: 2 }))}"></div>
       </div>
-      ${state.children.length ? `<div style="font-size:13px">Réservé à (aucun = tous) :</div>
+      ${state.children.length ? `<div style="font-size:13px">${esc(t('ui.rewards.reservedTo'))}</div>
       <div style="display:flex;gap:10px;flex-wrap:wrap">${state.children.map(k => `<label style="display:flex;align-items:center;gap:4px;font-size:14px"><input type="checkbox" name="new-reward-child" value="${esc(k.id)}">${esc(k.name)}</label>`).join('')}</div>` : ''}
-      <button class="btn btn-secondary btn-block" data-action="add-reward">+ Ajouter un article</button>
+      <button class="btn btn-secondary btn-block" data-action="add-reward">${esc(t('ui.rewards.add'))}</button>
     </div>
   </div>`;
 }
@@ -1334,8 +1371,8 @@ function screenSanctions() {
 let gradeFix = null;   // {id, grade, err}: correction refusée, affichée sur la carte « À valider »
 let gradeEdit = null;  // {id, grade?, err?}: correction d'une note déjà validée, ouverte sur la carte « Approuvées »
 let gradeFilter = { child: '', subject: '' };   // filtres de l'onglet Notes: état client, non persisté
-const fmt20 = n => String(Math.round(n * 10) / 10).replace('.', ',');
-const gradeDate = r => { const t = r.approvedAt ?? r.submittedAt; return t ? new Date(t).toLocaleDateString('fr-FR') : ''; };
+const fmt20 = n => I18n.fmtNumber(Math.round(n * 10) / 10, { useGrouping: false });
+const gradeDate = r => { const t = r.approvedAt ?? r.submittedAt; return t ? I18n.fmtDate(t, { day: '2-digit', month: '2-digit', year: 'numeric' }) : ''; };
 function screenGrades() {
   if (state) normalizeFamilyData(state);
   let grades = state.gradeRequests;
@@ -1347,27 +1384,27 @@ function screenGrades() {
   if (!subs.includes(gradeFilter.subject)) gradeFilter.subject = '';
   const all = Grades.groupGrades(grades, kids, state.gradeScale);
   const sections = Grades.groupGrades(grades, kids, state.gradeScale, gradeFilter);
-  const chipBtn = (name, label, n) => `<button class="tag ${gradeFilter.child === name ? 'tag-accent' : 'tag-outline'}" style="cursor:pointer;font-size:14px;padding:6px 12px;max-width:100%;overflow-wrap:anywhere" data-action="grade-filter" data-child="${esc(name)}">${esc(label)}${n ? `<span class="badge" style="margin-left:6px;font-weight:700">${n}</span>` : ''}</button>`;
+  const chipBtn = (name, label, n) => `<button class="tag ${gradeFilter.child === name ? 'tag-accent' : 'tag-outline'}" style="cursor:pointer;font-size:14px;padding:6px 12px;max-width:100%;overflow-wrap:anywhere" data-action="grade-filter" data-child="${esc(name)}">${esc(label)}${n ? `<span class="badge" style="margin-inline-start:6px;font-weight:700">${n}</span>` : ''}</button>`;
   const pendingCard = r => `
       <div class="card elev-sm" style="gap:10px;margin-bottom:10px">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
           <div style="min-width:0">
             <div class="card-title" style="font-size:15px;overflow-wrap:anywhere">${esc(r.subject)}</div>
-            <div style="font-size:12px;color:var(--color-text-muted);overflow-wrap:anywhere">${esc(gradeDate(r))} - Note: ${esc(r.grade)}</div>
+            <div style="font-size:12px;color:var(--color-text-muted);overflow-wrap:anywhere">${esc(t('ui.parentGrades.dateGrade', { date: gradeDate(r), grade: r.grade }))}</div>
           </div>
           <span class="tag tag-accent" style="white-space:nowrap">${esc(r.gold)} 🪙</span>
         </div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px">
-          <label for="grade-note-${esc(r.id)}" style="color:var(--color-text-muted)">Note:</label>
+          <label for="grade-note-${esc(r.id)}" style="color:var(--color-text-muted)">${esc(t('ui.parentGrades.gradeLabel'))}</label>
           <input id="grade-note-${esc(r.id)}" class="input" inputmode="decimal" value="${esc(gradeFix && gradeFix.id === r.id ? gradeFix.grade : r.grade)}" style="width:90px;padding:4px;font-size:16px">
-          <label for="grade-gold-${esc(r.id)}" style="color:var(--color-text-muted)">Or à attribuer:</label>
+          <label for="grade-gold-${esc(r.id)}" style="color:var(--color-text-muted)">${esc(t('ui.parentGrades.goldLabel'))}</label>
           <input type="number" id="grade-gold-${esc(r.id)}" class="input" value="${esc(r.gold)}" min="0" style="width:60px;padding:4px;font-size:16px">
           <span>🪙</span>
         </div>
         ${gradeFix && gradeFix.id === r.id ? `<p class="grade-error" role="alert" style="margin:0;color:var(--color-accent-700);font-size:13px;overflow-wrap:anywhere">${esc(gradeFix.err)}</p>` : ''}
         <div style="display:flex;gap:8px">
-          ${r.id ? `<button class="btn btn-primary" style="flex:1" data-action="approve-grade" data-id="${esc(r.id)}">Approuver</button>
-          <button class="btn btn-secondary" style="flex:1" data-action="refuse-grade" data-id="${esc(r.id)}">Refuser</button>` : '<span class="text-muted" style="font-size:13px">Synchronisation en cours… (réessaie dans quelques secondes)</span>'}
+          ${r.id ? `<button class="btn btn-primary" style="flex:1" data-action="approve-grade" data-id="${esc(r.id)}">${esc(t('ui.parentShop.approve'))}</button>
+          <button class="btn btn-secondary" style="flex:1" data-action="refuse-grade" data-id="${esc(r.id)}">${esc(t('ui.common.refuse'))}</button>` : `<span class="text-muted" style="font-size:13px">${esc(t('ui.parentGrades.syncing'))}</span>`}
         </div>
       </div>`;
   const doneCard = (r, cls, mark) => `
@@ -1375,46 +1412,46 @@ function screenGrades() {
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
           <div style="min-width:0">
             <div class="card-title" style="font-size:15px;overflow-wrap:anywhere">${esc(r.subject)}</div>
-            <div style="font-size:12px;color:var(--color-text-muted);overflow-wrap:anywhere">${esc(gradeDate(r))} - Note: ${esc(r.grade)}${r.submittedGrade != null ? ` (soumise: ${esc(r.submittedGrade)})` : ''}</div>
+            <div style="font-size:12px;color:var(--color-text-muted);overflow-wrap:anywhere">${esc(t(r.submittedGrade != null ? 'ui.parentGrades.dateGradeSubmitted' : 'ui.parentGrades.dateGrade', { date: gradeDate(r), grade: r.grade, submitted: r.submittedGrade }))}</div>
           </div>
           <span class="tag tag-accent" style="white-space:nowrap">${esc(r.gold)} 🪙 ${mark}</span>
         </div>
-        ${cls !== 'grade-approved' || !r.id ? '' : gradeEdit?.id !== r.id ? `<button class="btn btn-ghost" style="align-self:flex-start" data-action="edit-grade" data-id="${esc(r.id)}">✏️ Modifier</button>` : `
+        ${cls !== 'grade-approved' || !r.id ? '' : gradeEdit?.id !== r.id ? `<button class="btn btn-ghost" style="align-self:flex-start" data-action="edit-grade" data-id="${esc(r.id)}">${esc(t('ui.parentGrades.edit'))}</button>` : `
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px">
-          <label for="grade-edit-${esc(r.id)}" style="color:var(--color-text-muted)">Nouvelle note:</label>
+          <label for="grade-edit-${esc(r.id)}" style="color:var(--color-text-muted)">${esc(t('ui.parentGrades.newGrade'))}</label>
           <input id="grade-edit-${esc(r.id)}" class="input" value="${esc(gradeEdit.grade ?? r.grade ?? '')}" style="width:120px;padding:4px;font-size:16px">
         </div>
         ${gradeEdit.err ? `<p class="grade-error" role="alert" style="margin:0;color:var(--color-accent-700);font-size:13px;overflow-wrap:anywhere">${esc(gradeEdit.err)}</p>` : ''}
         <div style="display:flex;gap:8px">
-          <button class="btn btn-primary" style="flex:1" data-action="save-grade-edit" data-id="${esc(r.id)}">Enregistrer</button>
-          <button class="btn btn-secondary" style="flex:1" data-action="cancel-grade-edit" data-id="${esc(r.id)}">Annuler</button>
+          <button class="btn btn-primary" style="flex:1" data-action="save-grade-edit" data-id="${esc(r.id)}">${esc(t('ui.common.save'))}</button>
+          <button class="btn btn-secondary" style="flex:1" data-action="cancel-grade-edit" data-id="${esc(r.id)}">${esc(t('ui.common.cancel'))}</button>
         </div>`}
       </div>`;
   const section = s => `
     <section class="grade-section" style="display:flex;flex-direction:column;gap:10px">
       <div class="grade-head" style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap">
         <h3 class="grade-name" style="margin:0;font-size:18px;overflow-wrap:anywhere;min-width:0">${esc(s.child)}</h3>
-        <span style="font-size:13px;color:var(--color-text-muted)">${s.avg == null ? 'Moyenne —' : `Moyenne ${fmt20(s.avg)}/20`} · ${s.count} note${s.count > 1 ? 's' : ''}${s.pending ? ` · ${s.pending} à valider` : ''}</span>
+        <span style="font-size:13px;color:var(--color-text-muted)">${esc([s.avg == null ? t('ui.parentGrades.noAverage') : t('ui.parentGrades.average', { avg: fmt20(s.avg) }), t('ui.parentGrades.count', { n: s.count }), ...(s.pending ? [t('ui.parentGrades.pendingCount', { n: s.pending })] : [])].join(' · '))}</span>
       </div>
       ${s.bySubject.length ? `<div class="grade-subjects" style="font-size:13px;overflow-wrap:anywhere">${s.bySubject.map(b => `${esc(b.subject)} ${b.avg == null ? '—' : fmt20(b.avg)}`).join(' · ')}</div>` : ''}
-      ${s.pendingList.length ? `<div><div class="kicker" style="margin-bottom:10px">À valider (${s.pendingList.length})</div>${s.pendingList.map(pendingCard).join('')}</div>` : ''}
-      ${s.approvedList.length ? `<div><div class="kicker" style="margin-bottom:10px">Approuvées ✅ (${s.approvedList.length})</div>${s.approvedList.map(r => doneCard(r, 'grade-approved', '✓')).join('')}</div>` : ''}
-      ${s.refusedList.length ? `<details class="grade-refused"><summary class="kicker" style="cursor:pointer;margin-bottom:10px">Refusées (${s.refusedList.length})</summary>${s.refusedList.map(r => doneCard(r, '', '✗')).join('')}</details>` : ''}
-      ${!s.pendingList.length && !s.approvedList.length && !s.refusedList.length ? '<p class="text-muted" style="margin:0;font-size:13px">Aucune note</p>' : ''}
+      ${s.pendingList.length ? `<div><div class="kicker" style="margin-bottom:10px">${esc(t('ui.parentGrades.toApprove', { count: s.pendingList.length }))}</div>${s.pendingList.map(pendingCard).join('')}</div>` : ''}
+      ${s.approvedList.length ? `<div><div class="kicker" style="margin-bottom:10px">${esc(t('ui.parentGrades.approved', { count: s.approvedList.length }))}</div>${s.approvedList.map(r => doneCard(r, 'grade-approved', '✓')).join('')}</div>` : ''}
+      ${s.refusedList.length ? `<details class="grade-refused"><summary class="kicker" style="cursor:pointer;margin-bottom:10px">${esc(t('ui.parentGrades.refused', { count: s.refusedList.length }))}</summary>${s.refusedList.map(r => doneCard(r, '', '✗')).join('')}</details>` : ''}
+      ${!s.pendingList.length && !s.approvedList.length && !s.refusedList.length ? `<p class="text-muted" style="margin:0;font-size:13px">${esc(t('ui.parentGrades.none'))}</p>` : ''}
     </section>`;
 
   return `
   <div style="padding:22px 20px 4px">
-    <h2 style="margin:0;font-size:22px">Notes 📘</h2>
+    <h2 style="margin:0;font-size:22px">${esc(t('ui.parentGrades.title'))}</h2>
   </div>
   <div style="padding:16px 20px;display:flex;flex-direction:column;gap:18px;flex:1;overflow:auto">
-    ${kids.length > 1 ? `<div class="grade-chips" style="display:flex;gap:8px;flex-wrap:wrap">${chipBtn('', 'Tous', all.reduce((n, s) => n + s.pending, 0))}${all.map(s => chipBtn(s.child, s.child, s.pending)).join('')}</div>` : ''}
-    <div class="field" style="margin:0"><label for="grade-subject-filter">Matière</label>
-      <select id="grade-subject-filter" class="input" style="font-size:16px"><option value="">Toutes les matières</option>${subs.map(m => `<option value="${esc(m)}"${m === gradeFilter.subject ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></div>
+    ${kids.length > 1 ? `<div class="grade-chips" style="display:flex;gap:8px;flex-wrap:wrap">${chipBtn('', t('ui.parentGrades.all'), all.reduce((n, s) => n + s.pending, 0))}${all.map(s => chipBtn(s.child, s.child, s.pending)).join('')}</div>` : ''}
+    <div class="field" style="margin:0"><label for="grade-subject-filter">${esc(t('ui.parentGrades.subject'))}</label>
+      <select id="grade-subject-filter" class="input" style="font-size:16px"><option value="">${esc(t('ui.parentGrades.allSubjects'))}</option>${subs.map(m => `<option value="${esc(m)}"${m === gradeFilter.subject ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select></div>
     ${grades.length ? sections.map(section).join('') : `
     <div style="padding:40px 20px;text-align:center;color:var(--color-text-muted)">
       <div style="font-size:32px;margin-bottom:10px">📘</div>
-      <p>Aucune note soumise pour le moment</p>
+      <p>${esc(t('ui.parentGrades.empty'))}</p>
     </div>`}
   </div>`;
 }
@@ -1424,34 +1461,34 @@ function screenEnfants() {
   const children = (state && state.children) ? state.children : [];
   console.log('[SCREEN-ENFANTS] state:', state?.name, 'children:', children.length, 'state.children type:', typeof state?.children);
   return `
-  <div style="padding:22px 20px 4px"><h2 style="margin:0;font-size:22px">Enfants</h2></div>
+  <div style="padding:22px 20px 4px"><h2 style="margin:0;font-size:22px">${esc(t('ui.children.title'))}</h2></div>
   <div class="deck deck-2" style="padding:14px 20px">
     ${children.length ? children.map((c, i) => `
     <div class="card elev-sm" style="gap:10px;padding:12px">
      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
       <div class="task-icon">🧒</div>
       <div style="flex:1 1 140px">
-        <div class="card-title" style="font-size:15px">${esc(c.name)}</div>
-        <span class="tag tag-accent-2" style="margin-top:4px">⚔️ Niv. ${level(c.xp)} · ${c.xp} XP</span>
-        <span class="tag tag-accent" style="margin-top:4px;margin-left:6px">🪙 ${c.gold}</span>
-        <span class="tag ${c.pin ? 'tag-neutral' : 'tag-accent'}" style="margin-top:4px;margin-left:6px">${c.pin ? 'PIN défini' : 'PIN à créer'}</span>
+        <div class="card-title" style="font-size:15px" dir="auto">${esc(c.name)}</div>
+        <span class="tag tag-accent-2" style="margin-top:4px">${esc(t('ui.children.level', { level: level(c.xp), xp: c.xp }))}</span>
+        <span class="tag tag-accent" style="margin-top:4px;margin-inline-start:6px">🪙 ${c.gold}</span>
+        <span class="tag ${c.pin ? 'tag-neutral' : 'tag-accent'}" style="margin-top:4px;margin-inline-start:6px">${esc(t(c.pin ? 'ui.children.pinSet' : 'ui.children.pinToCreate'))}</span>
       </div>
-      <button class="btn btn-secondary" data-action="reset-child-pin" data-i="${i}" title="Réinitialiser le PIN">🔑</button>
-      <button class="btn btn-secondary" data-action="view-stats" data-i="${i}" title="Voir les statistiques" aria-label="Voir les statistiques">📊</button>
-      ${c.id ? `<button class="btn btn-secondary" data-action="ap-child" data-id="${esc(c.id)}" title="Apparence" aria-label="Apparence de ${esc(c.name)}" aria-expanded="${apChild === c.id}">🎨</button>` : ''}
-      <button class="btn btn-icon btn-ghost" data-action="del-child" data-i="${i}" aria-label="Supprimer">✕</button>
+      <button class="btn btn-secondary" data-action="reset-child-pin" data-i="${i}" title="${esc(t('ui.children.resetPin'))}">🔑</button>
+      <button class="btn btn-secondary" data-action="view-stats" data-i="${i}" title="${esc(t('ui.children.viewStats'))}" aria-label="${esc(t('ui.children.viewStats'))}">📊</button>
+      ${c.id ? `<button class="btn btn-secondary" data-action="ap-child" data-id="${esc(c.id)}" title="${esc(t('ui.children.appearance'))}" aria-label="${esc(t('ui.children.appearanceOf', { name: c.name }))}" aria-expanded="${apChild === c.id}">🎨</button>` : ''}
+      <button class="btn btn-icon btn-ghost" data-action="del-child" data-i="${i}" aria-label="${esc(t('ui.common.delete'))}">✕</button>
      </div>
      ${apChild && apChild === c.id ? appearanceBlock(c) : ''}
-     <div class="qs" id="qs-${i}">${qsCache[c.id] || '<span class="text-muted">Chargement…</span>'}</div>
-    </div>`).join('') : '<p class="text-muted">Aucun enfant.</p>'}
+     <div class="qs" id="qs-${i}">${qsCache[c.id] || `<span class="text-muted">${esc(t('ui.common.loading'))}</span>`}</div>
+    </div>`).join('') : `<p class="text-muted">${esc(t('ui.children.none'))}</p>`}
   </div>
   <div style="padding:8px 20px 24px;margin-top:auto">
     <div class="card elev-md" style="gap:10px">
-      <div class="card-title" style="font-size:14px">+ Ajouter un enfant</div>
-      <div class="field" style="margin:0"><label>Prénom</label><input class="input" id="new-child-name" placeholder="Ex : Léa"></div>
-      <button class="btn btn-primary btn-block" data-action="add-child">Ajouter l'enfant</button>
+      <div class="card-title" style="font-size:14px">${esc(t('ui.children.addTitle'))}</div>
+      <div class="field" style="margin:0"><label>${esc(t('ui.children.firstName'))}</label><input class="input" id="new-child-name" dir="auto" placeholder="${esc(t('ui.children.firstNamePlaceholder'))}"></div>
+      <button class="btn btn-primary btn-block" data-action="add-child">${esc(t('ui.children.add'))}</button>
     </div>
-    <button class="btn btn-secondary btn-block" style="margin-top:12px" data-action="save-children">Enregistrer les enfants</button>
+    <button class="btn btn-secondary btn-block" style="margin-top:12px" data-action="save-children">${esc(t('ui.children.save'))}</button>
   </div>`;
 }
 
@@ -1461,10 +1498,10 @@ function qsHtml({ grades: g, rewards: r, sanctions: s }) {
   const notes = g.grades.map(x => on20(x.grade)).filter(v => v != null);
   const avg = notes.length ? +(notes.reduce((a, b) => a + b, 0) / notes.length).toFixed(1) + '/20' : '—';
   const lastR = r.purchases[r.purchases.length - 1], lastS = s.sanctions[s.sanctions.length - 1];
-  return `<div class="kicker">Quick Stats · 30 jours</div>
-    <div>📊 <b>Notes :</b> ${g.grades.length} ce mois, moyenne ${avg}</div>
-    <div>🎁 <b>Récompenses :</b> ${r.totalSpent} 🪙 dépensé${lastR ? ` (${esc(lastR.name)})` : ''}</div>
-    <div>⚠️ <b>Sanctions :</b> ${s.totalCount} ce mois${lastS ? ` (${esc(lastS.motif)})` : ''}</div>`;
+  return `<div class="kicker">${esc(t('ui.qs.title'))}</div>
+    <div>📊 <b>${esc(t('ui.qs.gradesLabel'))}</b> ${esc(t('ui.qs.grades', { count: g.grades.length, avg }))}</div>
+    <div>🎁 <b>${esc(t('ui.qs.rewardsLabel'))}</b> ${esc(t('ui.qs.spent', { gold: r.totalSpent }))}${lastR ? ` (${esc(lastR.name)})` : ''}</div>
+    <div>⚠️ <b>${esc(t('ui.qs.sanctionsLabel'))}</b> ${esc(t('ui.qs.sanctions', { count: s.totalCount }))}${lastS ? ` (${esc(lastS.motif)})` : ''}</div>`;
 }
 function loadQuickStats() {
   const startDate = new Date(Date.now() - 30 * 864e5).toLocaleDateString('fr-CA'), endDate = today();
@@ -1475,7 +1512,7 @@ function loadQuickStats() {
       const body = { familyId: state.id, childId: c.id, startDate, endDate };
       const [grades, rewards, sanctions] = await Promise.all(['getGradeStats', 'getRewardStats', 'getSanctionStats'].map(a => api(a, body)));
       html = qsCache[c.id] = qsHtml({ grades, rewards, sanctions });
-    } catch { html = '<span class="text-muted">Stats unavailable</span>'; }
+    } catch { html = `<span class="text-muted">${esc(t('ui.qs.unavailable'))}</span>`; }
     const el = document.getElementById('qs-' + i);
     if (el && state.children[i]?.name === c.name) el.innerHTML = html; // save() remplace les objets enfant, on compare par nom
   });
@@ -1491,14 +1528,14 @@ const readScale = () => [...document.querySelectorAll('.scale-row')].map(row => 
 }));
 // mêmes règles que le serveur (cleanGradeScale): message d'erreur ou '' si valide
 function scaleError(rows) {
-  if (!rows.length || rows.length > 20) return 'Entre 1 et 20 appréciations.';
+  if (!rows.length || rows.length > 20) return t('ui.scale.count');
   const seen = new Set();
   for (const r of rows) {
-    if (!r.labels.length || r.labels.length > 4 || r.labels.some(l => l.length > 30)) return 'Chaque ligne: 1 à 4 libellés de 30 caractères au plus, séparés par des virgules.';
-    if (!/^\d+(\.\d+)?$/.test(r.value) || +r.value > 20) return `Valeur de « ${r.labels[0]} »: un nombre entre 0 et 20.`;
+    if (!r.labels.length || r.labels.length > 4 || r.labels.some(l => l.length > 30)) return t('ui.scale.labels');
+    if (!/^\d+(\.\d+)?$/.test(r.value) || +r.value > 20) return t('ui.scale.value', { label: r.labels[0] });
     for (const l of r.labels) {
-      if (Grades.isNumber(l)) return `Libellé « ${l} »: un nombre ne peut pas être une appréciation.`;
-      const k = Grades.normLabel(l); if (!k || seen.has(k)) return `Libellé en double: « ${l} ».`; seen.add(k);
+      if (Grades.isNumber(l)) return t('ui.scale.numberLabel', { label: l });
+      const k = Grades.normLabel(l); if (!k || seen.has(k)) return t('ui.scale.duplicate', { label: l }); seen.add(k);
     }
   }
   return '';
@@ -1537,40 +1574,88 @@ async function changeAppearance(cid, patch) {
   prof.appearance = next;
   if (prof === activeProfile()) writeDeviceAppearance(next);   // aperçu en direct
   try { await api('setAppearance', cid ? { appearance: next, childId: cid } : { appearance: next }); }
-  catch (e) { flash('⚠️ Apparence non enregistrée: ' + e); }
+  catch (e) { flash(t('ui.appearance.saveFailed', { error: e })); }
 }
-const fmtTime = ms => new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+// ── Langue du profil: même principe que l'apparence (setLanguage, le profil actif fait foi, recopié dans dk-lang).
+// Langue propre à l'appareil (celle d'avant toute connexion) mise de côté sous DEVICE_LANG_KEY: un profil sans langue
+// retrouve celle de l'appareil, jamais celle du profil précédent.
+const DEVICE_LANG_KEY = 'dk-lang-device';
+const deviceLanguage = () => {
+  let own = null;
+  try { own = localStorage.getItem(DEVICE_LANG_KEY) ?? localStorage.getItem(LANG_KEY); } catch {}
+  return I18n.known(own) ? own : I18n.detect(navigator.languages || [navigator.language]);
+};
+// Profil de la personne connectée (compte parent, ou enfant connecté par PIN): sans langue, on y enregistre une fois
+// celle de l'appareil (push et e-mails dans la bonne langue); une langue existante n'est jamais écrasée.
+const languageRegistered = new Set();
+function registerOwnLanguage() {
+  if (!token || !me) return;
+  const kid = /enfant\.local$/.test(me.email || '');
+  const own = kid ? state?.children?.find(c => c.name === me.name) : me;
+  const key = me.email + '|' + (own?.id || '');
+  if (!own || (kid && !own.id) || own.language || languageRegistered.has(key)) return;   // même une langue inconnue ici
+  languageRegistered.add(key);
+  own.language = deviceLanguage();
+  api('setLanguage', kid ? { language: own.language, childId: own.id } : { language: own.language }).catch(() => languageRegistered.delete(key));
+}
+function syncLanguage() {   // renvoie true si la langue affichée a changé (sans re-rendu)
+  if (!window.I18n) return false;
+  let code = activeProfile()?.language;
+  try {
+    if (localStorage.getItem(DEVICE_LANG_KEY) === null) localStorage.setItem(DEVICE_LANG_KEY, localStorage.getItem(LANG_KEY) || '');
+  } catch {}
+  if (!I18n.known(code)) code = deviceLanguage();
+  try { if (localStorage.getItem(LANG_KEY) !== code) localStorage.setItem(LANG_KEY, code); } catch {}
+  registerOwnLanguage();
+  if (code === I18n.getLocale()) return false;
+  applyLanguage(code, false);
+  return true;
+}
+// cid: id de l'enfant réglé ('' = compte parent connecté)
+async function changeLanguage(cid, code) {
+  const prof = cid ? state.children.find(c => c.id === cid) : me;
+  if (!prof || !I18n.known(code)) return;
+  prof.language = code;
+  syncLanguage();   // application immédiate si c'est le profil affiché
+  try { await api('setLanguage', cid ? { language: code, childId: cid } : { language: code }); }
+  catch (e) { flash(t('ui.appearance.languageSaveFailed', { error: e })); }
+}
+const fmtTime = ms => window.I18n ? I18n.fmtTime(ms, { hour: '2-digit', minute: '2-digit' }) : new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 function appearanceBlock(target) {   // target: enfant réglé par un parent, sinon le profil actif
   const own = !target, prof = own ? activeProfile() : target;
   const cid = own ? (state?.role === 'enfant' ? child().id : '') : target.id;
   const a = Themes.normalizeAppearance(prof?.appearance || (own ? readAppearance() : null));
   const fam = document.documentElement.dataset.mode === 'dark' ? 'dark' : 'light';
   const pressed = on => `aria-pressed="${on}"`;
+  const lang = window.I18n ? I18n.getLocale() : 'fr', nameOf = x => x.names[lang] || x.names.fr;
   const themeSelect = (family, key, label) => {
-    const list = Themes.THEMES.filter(t => t.family === family);
-    return list.length < 2 ? '' : `<div class="field" style="margin:0"><label for="ap-${key}-${esc(cid)}">${label}</label>
-      <select class="input" id="ap-${key}-${esc(cid)}" data-ap-theme="${key}" style="width:100%">${list.map(t =>
-        `<option value="${esc(t.id)}"${t.id === a[key] ? ' selected' : ''}>${esc(t.names.fr)}</option>`).join('')}</select></div>`;
+    const list = Themes.THEMES.filter(th => th.family === family);
+    return list.length < 2 ? '' : `<div class="field" style="margin:0"><label for="ap-${key}-${esc(cid)}">${esc(label)}</label>
+      <select class="input" id="ap-${key}-${esc(cid)}" data-ap-theme="${key}" style="width:100%">${list.map(th =>
+        `<option value="${esc(th.id)}"${th.id === a[key] ? ' selected' : ''}>${esc(nameOf(th))}</option>`).join('')}</select></div>`;
   };
   const loc = own ? readAppearance()?.location : null;
   const sun = loc && Sun.times(Date.now(), loc.lat, loc.lon);
   return `<div class="ap" ${own ? 'id="ap-self" ' : ''}data-ap="${esc(cid)}" style="display:flex;flex-direction:column;gap:10px">
-    ${own ? '' : `<div class="card-title" style="font-size:16px;overflow-wrap:anywhere">🎨 Apparence de ${esc(target.name)}</div>`}
-    <div class="field" style="margin:0"><label>Mode</label>
-      <div class="seg ap-seg">${[['auto', 'Auto'], ['light', 'Clair'], ['dark', 'Sombre']].map(([v, l]) =>
-        `<button type="button" class="seg-opt" data-action="ap-mode" data-v="${v}" ${pressed(a.mode === v)}>${l}</button>`).join('')}</div>
-      <p class="text-muted" style="font-size:13px;margin:4px 0 0">Auto : clair le jour, sombre après le coucher du soleil.</p>
+    ${own ? '' : `<div class="card-title" style="font-size:16px;overflow-wrap:anywhere">${esc(t('ui.appearance.of', { name: target.name }))}</div>`}
+    <div class="field" style="margin:0"><label for="ap-lang-${esc(cid)}">${esc(t('ui.appearance.language'))}</label>
+      <select class="input" id="ap-lang-${esc(cid)}" data-ap-lang="1" style="width:100%">${Object.entries(window.I18n ? I18n.LOCALES : {}).map(([code, l]) =>
+        `<option value="${esc(code)}" lang="${esc(code)}" dir="${esc(l.dir)}"${code === (I18n.known(prof?.language) ? prof.language : lang) ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}</select></div>
+    <div class="field" style="margin:0"><label>${esc(t('ui.appearance.mode'))}</label>
+      <div class="seg ap-seg">${[['auto', 'ui.appearance.auto'], ['light', 'ui.appearance.light'], ['dark', 'ui.appearance.dark']].map(([v, k]) =>
+        `<button type="button" class="seg-opt" data-action="ap-mode" data-v="${v}" ${pressed(a.mode === v)}>${esc(t(k))}</button>`).join('')}</div>
+      <p class="text-muted" style="font-size:13px;margin:4px 0 0">${esc(t('ui.appearance.autoHelp'))}</p>
     </div>
-    <div class="field" style="margin:0"><label>Couleur</label>
+    <div class="field" style="margin:0"><label>${esc(t('ui.appearance.color'))}</label>
       <div class="ap-swatches">${Themes.ACCENTS.map(x =>
-        `<button type="button" class="ap-swatch" data-action="ap-accent" data-v="${esc(x.id)}" ${pressed(a.accent === x.id)}><i style="background:${esc(x[fam][500])}"></i>${esc(x.names.fr)}</button>`).join('')}</div>
+        `<button type="button" class="ap-swatch" data-action="ap-accent" data-v="${esc(x.id)}" ${pressed(a.accent === x.id)}><i style="background:${esc(x[fam][500])}"></i>${esc(nameOf(x))}</button>`).join('')}</div>
     </div>
-    ${themeSelect('light', 'lightTheme', 'Thème de jour')}${themeSelect('dark', 'darkTheme', 'Thème de nuit')}
-    ${own ? `<div class="field" style="margin:0"><label>Coucher du soleil</label>
-      ${loc ? `<p style="margin:0;font-size:16px">📍 Position enregistrée sur cet appareil${sun?.sunset ? ` · coucher à ${fmtTime(sun.sunset)}` : ''}.</p>
-        <button type="button" class="btn btn-secondary btn-block" data-action="ap-paris">Revenir à Paris</button>`
-      : `<button type="button" class="btn btn-secondary btn-block" data-action="ap-locate">📍 Localisation précise</button>
-        <p class="text-muted" style="font-size:13px;margin:0">Par défaut, l'heure de Paris. Ta position reste sur cet appareil.</p>`}
+    ${themeSelect('light', 'lightTheme', t('ui.appearance.dayTheme'))}${themeSelect('dark', 'darkTheme', t('ui.appearance.nightTheme'))}
+    ${own ? `<div class="field" style="margin:0"><label>${esc(t('ui.appearance.sunset'))}</label>
+      ${loc ? `<p style="margin:0;font-size:16px">${esc(sun?.sunset ? t('ui.appearance.locationSavedSunset', { time: fmtTime(sun.sunset) }) : t('ui.appearance.locationSaved'))}</p>
+        <button type="button" class="btn btn-secondary btn-block" data-action="ap-paris">${esc(t('ui.appearance.backToParis'))}</button>`
+      : `<button type="button" class="btn btn-secondary btn-block" data-action="ap-locate">${esc(t('ui.appearance.locate'))}</button>
+        <p class="text-muted" style="font-size:13px;margin:0">${esc(t('ui.appearance.locateHelp'))}</p>`}
       ${apMsg ? `<p role="status" style="margin:0;font-size:14px;overflow-wrap:anywhere">${esc(apMsg)}</p>` : ''}
     </div>` : ''}
   </div>`;
@@ -1583,20 +1668,20 @@ function setDeviceLocation(loc) {
 }
 function scaleBlock() {
   return `
-  <div style="padding:18px 20px 4px" class="kicker">Appréciations</div>
+  <div style="padding:18px 20px 4px" class="kicker">${esc(t('ui.scale.title'))}</div>
   <div style="padding:0 20px;display:flex;flex-direction:column;gap:8px">
     <div class="card elev-sm" style="gap:8px">
-      <p class="text-muted" style="font-size:12px;margin:0">Valeur sur 20 de chaque appréciation (moyennes et graphiques). Plusieurs libellés séparés par des virgules.</p>
+      <p class="text-muted" style="font-size:12px;margin:0">${esc(t('ui.scale.help'))}</p>
       ${scaleRows().map((r, i) => `
       <div class="scale-row" style="display:flex;gap:6px;align-items:center">
-        <input class="input scale-labels" aria-label="Libellés" value="${esc(r.labels.join(', '))}" placeholder="tb, très bien" style="flex:1;min-width:0">
-        <input class="input scale-value" aria-label="Valeur sur 20" inputmode="decimal" value="${esc(String(r.value).replace('.', ','))}" style="width:64px">
-        <button class="btn btn-icon btn-ghost" data-action="del-scale-row" data-i="${i}" aria-label="Supprimer l'appréciation">✕</button>
+        <input class="input scale-labels" dir="auto" aria-label="${esc(t('ui.scale.labelsAria'))}" value="${esc(r.labels.join(', '))}" placeholder="${esc(t('ui.scale.labelsPlaceholder'))}" style="flex:1;min-width:0">
+        <input class="input scale-value" aria-label="${esc(t('ui.scale.valueAria'))}" inputmode="decimal" value="${esc(String(r.value).replace('.', ','))}" style="width:64px">
+        <button class="btn btn-icon btn-ghost" data-action="del-scale-row" data-i="${i}" aria-label="${esc(t('ui.scale.delete'))}">✕</button>
       </div>`).join('')}
       ${scaleErr ? `<p id="scale-error" role="alert" style="margin:0;color:var(--color-accent-700);font-size:13px;overflow-wrap:anywhere">${esc(scaleErr)}</p>` : ''}
-      <button class="btn btn-ghost btn-block" data-action="add-scale-row">+ Ajouter une appréciation</button>
-      <button class="btn btn-primary btn-block" data-action="save-scale">Enregistrer les appréciations</button>
-      <button class="btn btn-secondary btn-block" data-action="reset-scale">Rétablir les valeurs par défaut</button>
+      <button class="btn btn-ghost btn-block" data-action="add-scale-row">${esc(t('ui.scale.add'))}</button>
+      <button class="btn btn-primary btn-block" data-action="save-scale">${esc(t('ui.scale.save'))}</button>
+      <button class="btn btn-secondary btn-block" data-action="reset-scale">${esc(t('ui.scale.reset'))}</button>
     </div>
   </div>`;
 }
@@ -1605,67 +1690,67 @@ function screenFamille() {
   const owner = state.owner === me.email;
   return `
   <div style="padding:22px 20px 4px">
-    <h2 style="margin:0;font-size:22px">Famille</h2>
-    <p class="text-muted" style="font-size:13px;margin:4px 0 0">Connecté : ${esc(me.name)} · ${esc(me.email)}</p>
+    <h2 style="margin:0;font-size:22px">${esc(t('ui.family.title'))}</h2>
+    <p class="text-muted" style="font-size:13px;margin:4px 0 0">${esc(t('ui.family.connected', { name: me.name, email: me.email }))}</p>
   </div>
   <div style="padding:10px 20px 0">${pushStatusCard()}</div>
   ${installCard() ? `<div style="padding:10px 20px 0">${installCard()}</div>` : ''}
-  <div style="padding:14px 20px 4px" class="kicker">🎨 Apparence</div>
+  <div style="padding:14px 20px 4px" class="kicker">${esc(t('ui.family.appearance'))}</div>
   <div style="padding:0 20px"><div class="card elev-sm">${appearanceBlock()}</div></div>
-  <div style="padding:14px 20px 4px" class="kicker">Familles que je gère</div>
+  <div style="padding:14px 20px 4px" class="kicker">${esc(t('ui.family.families'))}</div>
   <div style="padding:0 20px;display:flex;flex-direction:column;gap:8px">
     ${families.map(f => `
     <div class="card elev-sm" style="flex-direction:row;align-items:center;gap:10px;padding:12px${f.id === state.id ? ';outline:2px solid var(--color-accent)' : ''}">
       <div style="flex:1">
-        <div class="card-title" style="font-size:15px">${esc(f.name)}</div>
-        <span class="tag tag-neutral" style="margin-top:4px">${f.children.length} enfant${f.children.length > 1 ? 's' : ''}</span>
-        <span class="tag ${f.owner === me.email ? 'tag-accent-2' : 'tag-neutral'}" style="margin-top:4px;margin-left:6px">${f.owner === me.email ? 'Propriétaire' : 'Invité'}</span>
+        <div class="card-title" style="font-size:15px" dir="auto">${esc(f.name)}</div>
+        <span class="tag tag-neutral" style="margin-top:4px">${esc(t('ui.family.childCount', { n: f.children.length }))}</span>
+        <span class="tag ${f.owner === me.email ? 'tag-accent-2' : 'tag-neutral'}" style="margin-top:4px;margin-inline-start:6px">${esc(t(f.owner === me.email ? 'ui.family.owner' : 'ui.family.guest'))}</span>
       </div>
-      ${f.id === state.id ? '<span class="tag tag-accent">Active</span>' : `<div style="display:flex;gap:6px;align-items:center"><button class="btn btn-secondary" data-action="switch-family" data-id="${f.id}">Gérer</button>${f.owner === me.email ? '<button class="btn btn-icon btn-ghost" data-action="delete-family" data-id="' + f.id + '" title="Supprimer">🗑️</button>' : ''}</div>`}
+      ${f.id === state.id ? `<span class="tag tag-accent">${esc(t('ui.family.active'))}</span>` : `<div style="display:flex;gap:6px;align-items:center"><button class="btn btn-secondary" data-action="switch-family" data-id="${esc(f.id)}">${esc(t('ui.family.manage'))}</button>${f.owner === me.email ? `<button class="btn btn-icon btn-ghost" data-action="delete-family" data-id="${esc(f.id)}" title="${esc(t('ui.common.delete'))}">🗑️</button>` : ''}</div>`}
     </div>`).join('')}
     <div class="card elev-sm" style="gap:8px;margin-top:6px">
-      <div class="field" style="margin:0"><label>Créer une nouvelle famille</label><input class="input" id="new-fam-name" placeholder="Ex : Famille Durand"></div>
-      <button class="btn btn-secondary btn-block" data-action="add-family">+ Créer la famille</button>
+      <div class="field" style="margin:0"><label>${esc(t('ui.family.create'))}</label><input class="input" id="new-fam-name" dir="auto" placeholder="${esc(t('ui.family.createPlaceholder'))}"></div>
+      <button class="btn btn-secondary btn-block" data-action="add-family">${esc(t('ui.family.createButton'))}</button>
     </div>
   </div>
-  <div style="padding:18px 20px 4px" class="kicker">Adultes de « ${esc(state.name)} »</div>
+  <div style="padding:18px 20px 4px" class="kicker">${esc(t('ui.family.adults', { family: state.name }))}</div>
   <div style="padding:0 20px;display:flex;flex-direction:column;gap:8px">
     ${state.members.map(m => `
     <div style="display:flex;align-items:center;justify-content:space-between;font-size:14px">
-      <span>${(state.memberInfo && state.memberInfo[m]) ? '👤 ' + esc(state.memberInfo[m]) : '✉️ ' + esc(m) + ' (invité)'}${m === state.owner ? ' <span class="tag tag-accent-2">Propriétaire</span>' : ''}</span>
-      ${owner && m !== state.owner ? `<button class="btn btn-icon btn-ghost" data-action="remove-adult" data-email="${esc(m)}" aria-label="Retirer">✕</button>` : ''}
+      <span>${(state.memberInfo && state.memberInfo[m]) ? '👤 ' + esc(state.memberInfo[m]) : '✉️ ' + esc(t('ui.family.invited', { email: m }))}${m === state.owner ? ` <span class="tag tag-accent-2">${esc(t('ui.family.owner'))}</span>` : ''}</span>
+      ${owner && m !== state.owner ? `<button class="btn btn-icon btn-ghost" data-action="remove-adult" data-email="${esc(m)}" aria-label="${esc(t('ui.family.remove'))}">✕</button>` : ''}
     </div>`).join('')}
     ${owner ? `
     <div class="card elev-sm" style="gap:8px;margin-top:6px">
-      <div class="card-title" style="font-size:14px">Donner l'accès à un autre adulte</div>
-      <div class="field" style="margin:0"><label>Email de l'adulte</label><input class="input" id="invite-email" type="email" placeholder="conjoint@email.fr"></div>
-      <button class="btn btn-primary btn-block" data-action="invite-adult">Inviter</button>
-      <p class="text-muted" style="font-size:11px;margin:0">S'il n'a pas encore de compte, il en crée un avec cet email et rejoint automatiquement la famille.</p>
-    </div>` : '<p class="text-muted" style="font-size:12px">Seul le propriétaire peut inviter ou retirer des adultes.</p>'}
+      <div class="card-title" style="font-size:14px">${esc(t('ui.family.inviteTitle'))}</div>
+      <div class="field" style="margin:0"><label>${esc(t('ui.family.inviteEmail'))}</label><input class="input" id="invite-email" type="email" placeholder="${esc(t('ui.family.invitePlaceholder'))}"></div>
+      <button class="btn btn-primary btn-block" data-action="invite-adult">${esc(t('ui.family.invite'))}</button>
+      <p class="text-muted" style="font-size:11px;margin:0">${esc(t('ui.family.inviteHelp'))}</p>
+    </div>` : `<p class="text-muted" style="font-size:12px">${esc(t('ui.family.ownerOnly'))}</p>`}
   </div>
-  <div style="padding:18px 20px 4px" class="kicker">Notifications</div>
+  <div style="padding:18px 20px 4px" class="kicker">${esc(t('ui.family.notifications'))}</div>
   <div style="padding:0 20px;display:flex;flex-direction:column;gap:8px">
     <div class="card elev-sm" style="gap:8px">
       <div style="display:flex;align-items:center;gap:10px">
         <input type="checkbox" id="email-notif-enabled" ${state.emailNotifications ? 'checked' : ''} style="width:18px;height:18px;cursor:pointer">
         <label for="email-notif-enabled" style="margin:0;cursor:pointer;flex:1">
-          <div class="card-title" style="font-size:14px;margin:0">Recevoir les notifications par email</div>
-          <p class="text-muted" style="font-size:11px;margin:4px 0 0">Vous recevrez un email quand une tâche est complétée</p>
+          <div class="card-title" style="font-size:14px;margin:0">${esc(t('ui.family.emailNotif'))}</div>
+          <p class="text-muted" style="font-size:11px;margin:4px 0 0">${esc(t('ui.family.emailNotifHelp'))}</p>
         </label>
       </div>
     </div>
   </div>
   ${scaleBlock()}
-  <div style="padding:18px 20px 4px" class="kicker">Sécurité</div>
+  <div style="padding:18px 20px 4px" class="kicker">${esc(t('ui.family.security'))}</div>
   <div style="padding:0 20px;display:flex;flex-direction:column;gap:8px">
     <div class="card elev-sm" style="gap:8px">
-      <div class="card-title" style="font-size:14px">Changer mon mot de passe</div>
-      <div class="field" style="margin:0"><label>Nouveau mot de passe</label><input class="input" id="change-password-new" type="password" placeholder="••••••"></div>
-      <div class="field" style="margin:0"><label>Confirmer le mot de passe</label><input class="input" id="change-password-confirm" type="password" placeholder="••••••"></div>
-      <button class="btn btn-primary btn-block" data-action="change-password">Mettre à jour</button>
+      <div class="card-title" style="font-size:14px">${esc(t('ui.family.changePassword'))}</div>
+      <div class="field" style="margin:0"><label>${esc(t('ui.family.newPassword'))}</label><input class="input" id="change-password-new" type="password" placeholder="••••••"></div>
+      <div class="field" style="margin:0"><label>${esc(t('ui.family.confirmPassword'))}</label><input class="input" id="change-password-confirm" type="password" placeholder="••••••"></div>
+      <button class="btn btn-primary btn-block" data-action="change-password">${esc(t('ui.family.updatePassword'))}</button>
     </div>
   </div>
-  <div style="padding:20px 20px 28px"><button class="btn btn-secondary btn-block" data-action="logout">Se déconnecter</button></div>`;
+  <div style="padding:20px 20px 28px"><button class="btn btn-secondary btn-block" data-action="logout">${esc(t('ui.auth.logout'))}</button></div>`;
 }
 
 
@@ -1675,21 +1760,21 @@ function renderAuthChild() {
   document.getElementById('main').innerHTML = `
   <div style="padding:36px 24px;display:flex;flex-direction:column;gap:14px;max-width:440px;width:100%;margin:0 auto">
     <div style="display:flex;gap:8px;margin-bottom:8px">
-      <button class="btn" style="flex:1;border:2px solid var(--color-divider);background:transparent;color:var(--color-text)" data-action="set-auth" data-auth-role="parent">🛡️ Parent</button>
-      <button class="btn" style="flex:1;border:2px solid var(--color-accent-500);background:var(--tint-accent);color:var(--color-text)" data-action="set-auth" data-auth-role="enfant">🎮 Enfant</button>
+      <button class="btn" style="flex:1;border:2px solid var(--color-divider);background:transparent;color:var(--color-text)" data-action="set-auth" data-auth-role="parent">${esc(t('ui.auth.parentTab'))}</button>
+      <button class="btn" style="flex:1;border:2px solid var(--color-accent-500);background:var(--tint-accent);color:var(--color-text)" data-action="set-auth" data-auth-role="enfant">${esc(t('ui.auth.childTab'))}</button>
     </div>
     <div style="text-align:center">
       <div style="font-size:40px">🎮</div>
-      <h2 style="margin:6px 0 0;font-size:24px">Espace enfant</h2>
-      <p class="text-muted" style="font-size:13px;margin:4px 0 0">Entre ton nom et le code PIN</p>
+      <h2 style="margin:6px 0 0;font-size:24px">${esc(t('ui.authChild.title'))}</h2>
+      <p class="text-muted" style="font-size:13px;margin:4px 0 0">${esc(t('ui.authChild.subtitle'))}</p>
     </div>
     ${authMsg ? `<div style="text-align:center;font-size:13px;padding:8px 12px;border-radius:var(--radius-md);background:var(--tint-accent);color:var(--color-accent-800)">${esc(authMsg)}</div>` : ''}
-    <div class="field" style="margin:0"><label>Nom de votre famille</label><input class="input" id="ec-famname" placeholder="Ex : Famille demo" value="${esc(authDraft.famname || '')}"></div>
-    <div class="field" style="margin:0"><label>Ton prenom</label><input class="input" id="ec-name" placeholder="Ex : Emma" value="${esc(authDraft.cname || '')}"></div>
-    <div class="field" style="margin:0"><label>Ton code PIN (4 chiffres)</label><input class="input" id="ec-pin" type="password" placeholder="****"></div>
-    <div style="display:flex;align-items:center;gap:8px;margin-top:-4px"><input type="checkbox" id="ec-remember" style="width:18px;height:18px;cursor:pointer"><label style="margin:0;cursor:pointer;font-size:13px" for="ec-remember">Se souvenir de moi</label></div>
-    <button class="btn btn-primary btn-block" data-action="unlock-child-direct">Se connecter</button>
-    <p class="text-muted" style="font-size:11px;text-align:center;margin:0">Demande le code PIN a tes parents</p>
+    <div class="field" style="margin:0"><label>${esc(t('ui.authChild.family'))}</label><input class="input" id="ec-famname" dir="auto" placeholder="${esc(t('ui.authChild.familyPlaceholder'))}" value="${esc(authDraft.famname || '')}"></div>
+    <div class="field" style="margin:0"><label>${esc(t('ui.authChild.name'))}</label><input class="input" id="ec-name" dir="auto" placeholder="${esc(t('ui.authChild.namePlaceholder'))}" value="${esc(authDraft.cname || '')}"></div>
+    <div class="field" style="margin:0"><label>${esc(t('ui.authChild.pin'))}</label><input class="input" id="ec-pin" type="password" placeholder="****"></div>
+    <div style="display:flex;align-items:center;gap:8px;margin-top:-4px"><input type="checkbox" id="ec-remember" style="width:18px;height:18px;cursor:pointer"><label style="margin:0;cursor:pointer;font-size:13px" for="ec-remember">${esc(t('ui.auth.remember'))}</label></div>
+    <button class="btn btn-primary btn-block" data-action="unlock-child-direct">${esc(t('ui.auth.login'))}</button>
+    <p class="text-muted" style="font-size:11px;text-align:center;margin:0">${esc(t('ui.authChild.askPin'))}</p>
     ${installCard()}
   </div>`;
   setNav('');
@@ -1700,19 +1785,19 @@ function renderResetPassword() {
   <div style="padding:36px 24px;display:flex;flex-direction:column;gap:14px;max-width:440px;width:100%;margin:0 auto">
     <div style="text-align:center">
       <div style="font-size:40px">🔐</div>
-      <h2 style="margin:6px 0 0;font-size:24px">Réinitialiser le mot de passe</h2>
+      <h2 style="margin:6px 0 0;font-size:24px">${esc(t('ui.reset.title'))}</h2>
     </div>
     ${resetMsg ? `<div style="text-align:center;font-size:13px;padding:8px 12px;border-radius:var(--radius-md);background:var(--tint-accent);color:var(--color-accent-800)">${esc(resetMsg)}</div>` : ''}
     ${resetPasswordStep === 1 ? `
-    <div class="field" style="margin:0"><label>Email</label><input class="input" id="reset-email" type="email" placeholder="parent@email.fr"></div>
-    <button class="btn btn-primary btn-block" data-action="reset-password-step1">Envoyer le code</button>
+    <div class="field" style="margin:0"><label>${esc(t('ui.auth.email'))}</label><input class="input" id="reset-email" type="email" placeholder="${esc(t('ui.auth.emailPlaceholder'))}"></div>
+    <button class="btn btn-primary btn-block" data-action="reset-password-step1">${esc(t('ui.reset.send'))}</button>
     ` : `
-    <div class="field" style="margin:0"><label>Code (6 chiffres)</label><input class="input" id="reset-code" placeholder="123456" maxlength="6"></div>
-    <div class="field" style="margin:0"><label>Nouveau mot de passe</label><input class="input" id="reset-password" type="password" placeholder="••••••"></div>
-    <div class="field" style="margin:0"><label>Confirmer mot de passe</label><input class="input" id="reset-password-confirm" type="password" placeholder="••••••"></div>
-    <button class="btn btn-primary btn-block" data-action="reset-password-step2">Réinitialiser</button>
+    <div class="field" style="margin:0"><label>${esc(t('ui.reset.code'))}</label><input class="input" id="reset-code" placeholder="123456" maxlength="6"></div>
+    <div class="field" style="margin:0"><label>${esc(t('ui.reset.newPassword'))}</label><input class="input" id="reset-password" type="password" placeholder="••••••"></div>
+    <div class="field" style="margin:0"><label>${esc(t('ui.reset.confirm'))}</label><input class="input" id="reset-password-confirm" type="password" placeholder="••••••"></div>
+    <button class="btn btn-primary btn-block" data-action="reset-password-step2">${esc(t('ui.reset.submit'))}</button>
     `}
-    <button class="btn btn-ghost btn-block" data-action="show-reset-password">← Retour</button>
+    <button class="btn btn-ghost btn-block" data-action="show-reset-password">${flipArrows(esc(t('ui.common.back')))}</button>
   </div>`;
   setNav('');
 }
@@ -1727,25 +1812,25 @@ function renderAuth() {
   mainEl.innerHTML = `
   <div style="padding:36px 24px;display:flex;flex-direction:column;gap:14px;max-width:440px;width:100%;margin:0 auto">
     <div style="display:flex;gap:8px;margin-bottom:8px">
-      <button class="btn" style="flex:1;border:2px solid var(--color-accent-500);background:var(--tint-accent);color:var(--color-text)" data-action="set-auth" data-auth-role="parent">🛡️ Parent</button>
-      <button class="btn" style="flex:1;border:2px solid var(--color-divider);background:transparent;color:var(--color-text)" data-action="set-auth" data-auth-role="enfant">🎮 Enfant</button>
+      <button class="btn" style="flex:1;border:2px solid var(--color-accent-500);background:var(--tint-accent);color:var(--color-text)" data-action="set-auth" data-auth-role="parent">${esc(t('ui.auth.parentTab'))}</button>
+      <button class="btn" style="flex:1;border:2px solid var(--color-divider);background:transparent;color:var(--color-text)" data-action="set-auth" data-auth-role="enfant">${esc(t('ui.auth.childTab'))}</button>
     </div>
     <div style="text-align:center">
       <div style="font-size:40px">🛡️</div>
-      <h2 style="margin:6px 0 0;font-size:24px">Espace parent</h2>
-      <p class="text-muted" style="font-size:13px;margin:4px 0 0">${signup ? 'Crée ton compte et ta famille' : 'Connecte-toi pour gérer ta famille'}</p>
+      <h2 style="margin:6px 0 0;font-size:24px">${esc(t('ui.authParent.title'))}</h2>
+      <p class="text-muted" style="font-size:13px;margin:4px 0 0">${esc(t(signup ? 'ui.authParent.signupSubtitle' : 'ui.authParent.loginSubtitle'))}</p>
     </div>
     ${authMsg ? `<div style="text-align:center;font-size:13px;padding:8px 12px;border-radius:var(--radius-md);background:var(--tint-accent);color:var(--color-accent-800)">${esc(authMsg)}</div>` : ''}
-    ${signup ? `<div class="field" style="margin:0"><label>Ton prénom</label><input class="input" id="au-name" placeholder="Ex : Papa" value="${esc(authDraft.name || '')}"></div>` : ''}
-    <div class="field" style="margin:0"><label>Email</label><input class="input" id="au-email" type="email" placeholder="parent@email.fr" value="${esc(authDraft.email || '')}"></div>
-    <div class="field" style="margin:0"><label>Mot de passe</label><input class="input" id="au-pass" type="password" placeholder="••••••"></div>
-    ${!signup ? '<div style="display:flex;align-items:center;gap:8px;margin-top:-4px"><input type="checkbox" id="au-remember" style="width:18px;height:18px;cursor:pointer"><label style="margin:0;cursor:pointer;font-size:13px" for="au-remember">Se souvenir de moi</label></div>' : ''}
-    ${!signup ? '<div style="text-align:right"><button class="btn btn-ghost" style="font-size:12px;padding:0;margin-top:-8px" data-action="show-reset-password">Mot de passe oublié?</button></div>' : ''}
-    ${signup ? `<div class="field" style="margin:0"><label>Nom de la famille</label><input class="input" id="au-fam" placeholder="Ex : Famille Martin" value="${esc(authDraft.fam || '')}"></div>` : ''}
-    <button class="btn btn-primary btn-block" data-action="${signup ? 'signup' : 'login'}">${signup ? 'Créer mon compte' : 'Se connecter'}</button>
-    <button class="btn btn-ghost btn-block" data-action="auth-toggle">${signup ? "J'ai déjà un compte" : "Créer un nouveau compte"}</button>
+    ${signup ? `<div class="field" style="margin:0"><label>${esc(t('ui.authParent.name'))}</label><input class="input" id="au-name" dir="auto" placeholder="${esc(t('ui.authParent.namePlaceholder'))}" value="${esc(authDraft.name || '')}"></div>` : ''}
+    <div class="field" style="margin:0"><label>${esc(t('ui.auth.email'))}</label><input class="input" id="au-email" type="email" placeholder="${esc(t('ui.auth.emailPlaceholder'))}" value="${esc(authDraft.email || '')}"></div>
+    <div class="field" style="margin:0"><label>${esc(t('ui.auth.password'))}</label><input class="input" id="au-pass" type="password" placeholder="••••••"></div>
+    ${!signup ? `<div style="display:flex;align-items:center;gap:8px;margin-top:-4px"><input type="checkbox" id="au-remember" style="width:18px;height:18px;cursor:pointer"><label style="margin:0;cursor:pointer;font-size:13px" for="au-remember">${esc(t('ui.auth.remember'))}</label></div>` : ''}
+    ${!signup ? `<div style="text-align:end"><button class="btn btn-ghost" style="font-size:12px;padding:0;margin-top:-8px" data-action="show-reset-password">${esc(t('ui.authParent.forgot'))}</button></div>` : ''}
+    ${signup ? `<div class="field" style="margin:0"><label>${esc(t('ui.authParent.family'))}</label><input class="input" id="au-fam" dir="auto" placeholder="${esc(t('ui.authParent.familyPlaceholder'))}" value="${esc(authDraft.fam || '')}"></div>` : ''}
+    <button class="btn btn-primary btn-block" data-action="${signup ? 'signup' : 'login'}">${esc(t(signup ? 'ui.authParent.signup' : 'ui.auth.login'))}</button>
+    <button class="btn btn-ghost btn-block" data-action="auth-toggle">${esc(t(signup ? 'ui.authParent.haveAccount' : 'ui.authParent.newAccount'))}</button>
     ${installCard()}
-    ${signup ? '' : '<p class="text-muted" style="font-size:11px;text-align:center;margin:0">Démo : parent@demo.fr / demo</p>'}
+    ${signup ? '' : `<p class="text-muted" style="font-size:11px;text-align:center;margin:0">${esc(t('ui.authParent.demo'))}</p>`}
   </div>`;
   console.log('[RENDERAUTH] innerHTML set, mainEl.innerHTML.length:', mainEl.innerHTML.length);
   setNav('');
@@ -1755,12 +1840,12 @@ function renderUnlock() {
   document.getElementById('main').innerHTML = `
   <div style="padding:40px 24px;display:flex;flex-direction:column;gap:14px;max-width:440px;width:100%;margin:0 auto">
     <div style="text-align:center"><div style="font-size:40px">🔐</div>
-      <h2 style="margin:6px 0 0;font-size:24px">Espace parent</h2>
-      <p class="text-muted" style="font-size:13px;margin:4px 0 0">Entre ton mot de passe pour déverrouiller la gestion.</p></div>
+      <h2 style="margin:6px 0 0;font-size:24px">${esc(t('ui.authParent.title'))}</h2>
+      <p class="text-muted" style="font-size:13px;margin:4px 0 0">${esc(t('ui.unlock.help'))}</p></div>
     ${authMsg ? `<div style="text-align:center;font-size:13px;padding:8px 12px;border-radius:var(--radius-md);background:var(--tint-accent);color:var(--color-accent-800)">${esc(authMsg)}</div>` : ''}
-    <div class="field" style="margin:0"><label>Mot de passe de ${esc(me.email)}</label><input class="input" id="pu-pass" type="password" placeholder="••••••"></div>
-    <button class="btn btn-primary btn-block" data-action="unlockParent">Déverrouiller</button>
-    <button class="btn btn-ghost btn-block" data-action="logout">Se déconnecter</button>
+    <div class="field" style="margin:0"><label>${esc(t('ui.unlock.passwordOf', { email: me.email }))}</label><input class="input" id="pu-pass" type="password" placeholder="••••••"></div>
+    <button class="btn btn-primary btn-block" data-action="unlockParent">${esc(t('ui.unlock.submit'))}</button>
+    <button class="btn btn-ghost btn-block" data-action="logout">${esc(t('ui.auth.logout'))}</button>
   </div>`;
   setNav('');
 }
@@ -1769,11 +1854,11 @@ function renderNoFamily() {
   document.getElementById('main').innerHTML = `
   <div style="padding:40px 24px;text-align:center;display:flex;flex-direction:column;gap:12px;max-width:440px;width:100%;margin:0 auto">
     <div style="font-size:40px">🏠</div>
-    <h3 style="margin:0">Aucune famille</h3>
-    <p class="text-muted" style="font-size:13px;margin:0">Crée ta famille pour commencer à gérer des enfants.</p>
-    <div class="field" style="text-align:left;margin:0"><label>Nom de la famille</label><input class="input" id="new-fam-name" placeholder="Ex : Famille Martin"></div>
-    <button class="btn btn-primary btn-block" data-action="add-family">Créer la famille</button>
-    <button class="btn btn-ghost btn-block" data-action="logout">Se déconnecter</button>
+    <h3 style="margin:0">${esc(t('ui.noFamily.title'))}</h3>
+    <p class="text-muted" style="font-size:13px;margin:0">${esc(t('ui.noFamily.help'))}</p>
+    <div class="field" style="text-align:start;margin:0"><label>${esc(t('ui.authParent.family'))}</label><input class="input" id="new-fam-name" dir="auto" placeholder="${esc(t('ui.authParent.familyPlaceholder'))}"></div>
+    <button class="btn btn-primary btn-block" data-action="add-family">${esc(t('ui.noFamily.create'))}</button>
+    <button class="btn btn-ghost btn-block" data-action="logout">${esc(t('ui.auth.logout'))}</button>
   </div>`;
   setNav('');
 }
@@ -1803,11 +1888,11 @@ function renderStatsCharts() {
 
     const pathD = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
     const dateLabels = points.map(p => {
-      const dateLabel = new Date(p.date + 'T00:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' });
+      const dateLabel = esc(I18n.fmtDate(p.date + 'T00:00:00', { weekday: 'short', day: 'numeric' }));
       return `<text x="${p.x}" y="${height - 2}" text-anchor="middle" font-size="11" style="fill:var(--color-text-muted)">${dateLabel}</text>`;
     }).join('');
 
-    const circlePoints = points.map(p => `<circle cx="${p.x}" cy="${p.y}" r="4" stroke-width="2" style="fill:var(--color-accent-600);stroke:var(--color-surface)"/><title>${p.count} tâches</title>`).join('');
+    const circlePoints = points.map(p => `<circle cx="${p.x}" cy="${p.y}" r="4" stroke-width="2" style="fill:var(--color-accent-600);stroke:var(--color-surface)"/><title>${esc(t('ui.stats.tasksCount', { n: p.count }))}</title>`).join('');
 
     barChart.innerHTML = `
       <svg width="100%" viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" style="max-height:250px;stroke-linecap:round;stroke-linejoin:round">
@@ -1828,21 +1913,21 @@ function renderStatsCharts() {
       <table style="width:100%;border-collapse:collapse;font-size:12px">
         <thead>
           <tr style="border-bottom:2px solid var(--color-divider)">
-            <th style="padding:8px;text-align:left">Date</th>
-            <th style="padding:8px;text-align:right">XP total</th>
-            <th style="padding:8px;text-align:right">Or total</th>
+            <th style="padding:8px;text-align:start">${esc(t('ui.stats.date'))}</th>
+            <th style="padding:8px;text-align:end">${esc(t('ui.stats.xpTotal'))}</th>
+            <th style="padding:8px;text-align:end">${esc(t('ui.stats.goldTotal'))}</th>
           </tr>
         </thead>
         <tbody>
           ${dates.map(d => {
             xpCum += statsData.dailyBreakdown[d].xp;
             goldCum += statsData.dailyBreakdown[d].gold;
-            const dateLabel = new Date(d + 'T00:00:00').toLocaleDateString('fr-FR', { weekday: 'short', month: 'short', day: 'numeric' });
+            const dateLabel = esc(I18n.fmtDate(d + 'T00:00:00', { weekday: 'short', month: 'short', day: 'numeric' }));
             return `
               <tr style="border-bottom:1px solid var(--color-divider)">
                 <td style="padding:8px">${dateLabel}</td>
-                <td style="padding:8px;text-align:right"><span style="color:var(--color-accent-2-800)">⭐ ${xpCum}</span></td>
-                <td style="padding:8px;text-align:right"><span style="color:var(--color-accent-700)">🪙 ${goldCum}</span></td>
+                <td style="padding:8px;text-align:end"><span style="color:var(--color-accent-2-800)">⭐ ${xpCum}</span></td>
+                <td style="padding:8px;text-align:end"><span style="color:var(--color-accent-700)">🪙 ${goldCum}</span></td>
               </tr>
             `;
           }).join('')}
@@ -1857,14 +1942,14 @@ function renderStatsCharts() {
     const maxCount = Math.max(1, ...statsData.topTasks.map(t => t.count));
     topTasksChart.innerHTML = `
       <div style="display:flex;flex-direction:column;gap:12px">
-        ${statsData.topTasks.map(t => {
-          const pct = (t.count / maxCount) * 100;
+        ${statsData.topTasks.map(x => {
+          const pct = (x.count / maxCount) * 100;
           return `
             <div>
               <div style="font-size:12px;margin-bottom:4px;display:flex;align-items:center;gap:6px">
-                <span>${t.icon}</span>
-                <span style="flex:1">${esc(t.name)}</span>
-                <span style="font-weight:bold;color:var(--color-accent-800)">${t.count}x</span>
+                <span>${esc(x.icon)}</span>
+                <span style="flex:1" dir="auto">${esc(x.name || t('ui.stats.noName'))}</span>
+                <span style="font-weight:bold;color:var(--color-accent-800)">${x.count}x</span>
               </div>
               <div style="width:100%;height:16px;background:var(--tint-neutral);border-radius:4px;overflow:hidden">
                 <div style="width:${pct}%;height:100%;background:var(--color-accent-2-500)"></div>
@@ -1885,9 +1970,9 @@ function screenStats() {
 
   return `
   <div style="padding:22px 20px 4px">
-    <h2 style="margin:0;font-size:22px">Statistiques</h2>
+    <h2 style="margin:0;font-size:22px">${esc(t('ui.stats.title'))}</h2>
     <div style="margin-top:12px">
-      <label style="font-size:13px;display:block;margin-bottom:6px">Enfant</label>
+      <label style="font-size:13px;display:block;margin-bottom:6px">${esc(t('ui.stats.child'))}</label>
       <select class="input" id="stats-child-select" style="width:100%">
         ${children.map((c, i) => `<option value="${i}"${i === statsChildIndex ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}
       </select>
@@ -1895,44 +1980,44 @@ function screenStats() {
   </div>
 
   <div style="padding:16px 20px;display:flex;gap:8px;flex-wrap:wrap">
-    <button class="btn ${statsPeriod === 'day' ? 'btn-primary' : 'btn-secondary'}" data-action="set-stats-period" data-period="day">Jour</button>
-    <button class="btn ${statsPeriod === 'week' ? 'btn-primary' : 'btn-secondary'}" data-action="set-stats-period" data-period="week">Semaine</button>
-    <button class="btn ${statsPeriod === 'month' ? 'btn-primary' : 'btn-secondary'}" data-action="set-stats-period" data-period="month">Mois</button>
-    <button class="btn ${statsPeriod === 'year' ? 'btn-primary' : 'btn-secondary'}" data-action="set-stats-period" data-period="year">Année</button>
+    <button class="btn ${statsPeriod === 'day' ? 'btn-primary' : 'btn-secondary'}" data-action="set-stats-period" data-period="day">${esc(t('ui.stats.period.day'))}</button>
+    <button class="btn ${statsPeriod === 'week' ? 'btn-primary' : 'btn-secondary'}" data-action="set-stats-period" data-period="week">${esc(t('ui.stats.period.week'))}</button>
+    <button class="btn ${statsPeriod === 'month' ? 'btn-primary' : 'btn-secondary'}" data-action="set-stats-period" data-period="month">${esc(t('ui.stats.period.month'))}</button>
+    <button class="btn ${statsPeriod === 'year' ? 'btn-primary' : 'btn-secondary'}" data-action="set-stats-period" data-period="year">${esc(t('ui.stats.period.year'))}</button>
   </div>
 
   <div class="deck deck-2" style="padding:4px 20px;gap:10px">
     <div class="card elev-sm" style="padding:16px;text-align:center">
-      <div class="kicker">Tâches complétées</div>
+      <div class="kicker">${esc(t('ui.stats.tasksDone'))}</div>
       <div style="font-size:32px;font-family:var(--font-heading);margin-top:8px;color:var(--color-accent-800)">${data?.tasksCount || 0}</div>
     </div>
     <div class="card elev-sm" style="padding:16px;text-align:center">
-      <div class="kicker">XP gagnés</div>
+      <div class="kicker">${esc(t('ui.stats.xpEarned'))}</div>
       <div style="font-size:32px;font-family:var(--font-heading);margin-top:8px;color:var(--color-accent-2-800)">${data?.xpGained || 0}</div>
     </div>
     <div class="card elev-sm" style="padding:16px;text-align:center">
-      <div class="kicker">Or 🪙 gagnés</div>
+      <div class="kicker">${esc(t('ui.stats.goldEarned'))}</div>
       <div style="font-size:32px;font-family:var(--font-heading);margin-top:8px;color:var(--color-accent-700)">${data?.goldGained || 0}</div>
     </div>
     <div class="card elev-sm" style="padding:16px;text-align:center">
-      <div class="kicker">Meilleur jour</div>
-      <div style="font-size:32px;font-family:var(--font-heading);margin-top:8px;color:var(--color-accent-700)">${data?.bestDay ? `${data.bestDay.date}` : 'N/A'}</div>
+      <div class="kicker">${esc(t('ui.stats.bestDay'))}</div>
+      <div style="font-size:32px;font-family:var(--font-heading);margin-top:8px;color:var(--color-accent-700)">${data?.bestDay ? esc(data.bestDay.date) : esc(t('ui.stats.na'))}</div>
     </div>
   </div>
 
-  <div style="padding:14px 20px 4px" class="kicker">Graphiques</div>
+  <div style="padding:14px 20px 4px" class="kicker">${esc(t('ui.stats.charts'))}</div>
   <div style="padding:0 20px 10px;display:grid;grid-template-columns:1fr;gap:10px" id="charts-container">
     <div class="card elev-sm" style="padding:16px">
-      <div style="font-size:12px;margin-bottom:8px;font-weight:bold">Tâches par jour</div>
+      <div style="font-size:12px;margin-bottom:8px;font-weight:bold">${esc(t('ui.stats.tasksPerDay'))}</div>
       <div id="chart-tasks-per-day"></div>
     </div>
     <div class="card elev-sm" style="padding:16px">
-      <div style="font-size:12px;margin-bottom:8px;font-weight:bold">Top 5 tâches</div>
+      <div style="font-size:12px;margin-bottom:8px;font-weight:bold">${esc(t('ui.stats.topTasks'))}</div>
       <div id="chart-top-tasks"></div>
     </div>
   </div>
 
-  <div style="padding:14px 20px 4px" class="kicker">Cumul XP et Or</div>
+  <div style="padding:14px 20px 4px" class="kicker">${esc(t('ui.stats.cumulative'))}</div>
   <div style="padding:0 20px 10px">
     <div class="card elev-sm" style="padding:16px">
       <div id="chart-progression" style="overflow-x:auto"></div>
@@ -1940,26 +2025,26 @@ function screenStats() {
   </div>
 
   ${(() => {
-    const dateToISO = t => new Date(t).toLocaleDateString('fr-CA'); // converts timestamp to YYYY-MM-DD
+    const dateToISO = ms => new Date(ms).toLocaleDateString('fr-CA'); // converts timestamp to YYYY-MM-DD
     // une ligne par validation (historique tenu par le serveur, sur la période choisie), pas une par quête
     const completedTasks = (statsData?.history || []).map(h => ({ name: h.name, completedAt: h.at })).slice(0, 20);
     return completedTasks.length > 0 ? `
-  <div style="padding:14px 20px 4px" class="kicker">Historique des tâches</div>
+  <div style="padding:14px 20px 4px" class="kicker">${esc(t('ui.stats.history'))}</div>
   <div style="padding:0 20px 10px">
     <div class="card elev-sm" style="padding:16px">
       <div style="overflow-x:auto">
         <table style="width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed">
           <thead>
             <tr style="border-bottom:2px solid var(--color-divider)">
-              <th style="padding:10px;text-align:left">Tâche</th>
-              <th style="padding:10px;text-align:right">Date complétée</th>
+              <th style="padding:10px;text-align:start">${esc(t('ui.stats.task'))}</th>
+              <th style="padding:10px;text-align:end">${esc(t('ui.stats.completedOn'))}</th>
             </tr>
           </thead>
           <tbody>
-            ${completedTasks.map(t => `
+            ${completedTasks.map(h => `
             <tr style="border-bottom:1px solid var(--color-divider)">
-              <td style="padding:10px"><strong>${esc(t.name || 'Sans nom')}</strong></td>
-              <td style="padding:10px;text-align:right">${xsDay(dateToISO(t.completedAt))}</td>
+              <td style="padding:10px"><strong dir="auto">${esc(h.name || t('ui.stats.noName'))}</strong></td>
+              <td style="padding:10px;text-align:end">${esc(xsDay(dateToISO(h.completedAt)))}</td>
             </tr>`).join('')}
           </tbody>
         </table>
@@ -1969,21 +2054,21 @@ function screenStats() {
   })()}
 
   ${children.length > 1 ? `
-  <div style="padding:14px 20px 4px" class="kicker">Statistiques des autres enfants</div>
+  <div style="padding:14px 20px 4px" class="kicker">${esc(t('ui.stats.otherChildren'))}</div>
   <div style="padding:0 20px 20px">
     <table style="width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed">
       <thead>
         <tr style="border-bottom:2px solid var(--color-divider)">
-          <th style="padding:10px;text-align:left">Enfant</th>
-          <th style="padding:10px;text-align:center">Tâches</th>
+          <th style="padding:10px;text-align:start">${esc(t('ui.stats.child'))}</th>
+          <th style="padding:10px;text-align:center">${esc(t('ui.stats.tasks'))}</th>
           <th style="padding:10px;text-align:center">XP</th>
-          <th style="padding:10px;text-align:center">Or</th>
+          <th style="padding:10px;text-align:center">${esc(t('ui.stats.gold'))}</th>
         </tr>
       </thead>
       <tbody>
         ${children.map((child, idx) => statsChildIndex === idx ? '' : `
         <tr style="border-bottom:1px solid var(--color-divider)">
-          <td style="padding:10px"><strong>${esc(child.name)}</strong></td>
+          <td style="padding:10px"><strong dir="auto">${esc(child.name)}</strong></td>
           <td style="padding:10px;text-align:center">${(data?.childrenStats?.[idx]?.tasks || 0)}</td>
           <td style="padding:10px;text-align:center">${(data?.childrenStats?.[idx]?.xp || 0)}</td>
           <td style="padding:10px;text-align:center">${(data?.childrenStats?.[idx]?.gold || 0)}</td>
@@ -2004,77 +2089,79 @@ const xsColors = () => {
 };
 // "16/20", "15,5", "8/10", "TB" → note sur 20 (même règle que le serveur, tableau d'appréciations de la famille); null si illisible
 function on20(g) { const r = Grades.parseGrade(g, state?.gradeScale); return r.ok ? r.value20 : null; }
-const xsDay = d => d ? new Date(d + 'T00:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '—';
+const xsDay = d => d ? I18n.fmtDate(d + 'T00:00:00', { day: 'numeric', month: 'short' }) : '—';
 const xsBox = (label, value, color = 'var(--color-accent-800)') =>
   `<div class="card elev-sm xs-box"><div class="kicker">${label}</div><div class="xs-num" style="color:${color}">${value}</div></div>`;
-const xsFreq = f => xsBox('Fréquence', `${f?.perWeek ?? 0}<small>/sem</small> · ${f?.perMonth ?? 0}<small>/mois</small>`, 'var(--color-text)');
+const xsFreq = f => xsBox(esc(t('ui.xs.frequency')), `${f?.perWeek ?? 0}<small>${esc(t('ui.xs.perWeek'))}</small> · ${f?.perMonth ?? 0}<small>${esc(t('ui.xs.perMonth'))}</small>`, 'var(--color-text)');
 const xsTable = (heads, rows) => rows.length
   ? `<div class="xs-table-wrap"><table class="xs-table"><thead><tr>${heads.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
-  : '<p class="text-muted" style="margin:0;font-size:13px">Aucune donnée sur la période.</p>';
+  : `<p class="text-muted" style="margin:0;font-size:13px">${esc(t('ui.xs.noData'))}</p>`;
 const xsBars = items => { // [[label, n]] → barres CSS horizontales
   const max = Math.max(1, ...items.map(i => i[1]));
-  return items.map(([l, n]) => `<div class="xs-bar"><span>${esc(l)}</span><div><i style="width:${n / max * 100}%"></i></div><b>${n}</b></div>`).join('');
+  return items.map(([l, n]) => `<div class="xs-bar"><span dir="auto">${esc(l)}</span><div><i style="width:${n / max * 100}%"></i></div><b>${n}</b></div>`).join('');
 };
 
 // Courbe SVG : une ligne par matière, x = date (notes datées seulement), y = note /20
 function xsGradeChart(grades) {
   const pts = grades.filter(g => g.date && on20(g.grade) != null);
-  if (!pts.length) return '<p class="text-muted" style="margin:0;font-size:13px">Pas de notes datées à tracer.</p>';
+  if (!pts.length) return `<p class="text-muted" style="margin:0;font-size:13px">${esc(t('ui.xs.noDatedGrades'))}</p>`;
   const days = [...new Set(pts.map(g => g.date))].sort(), subjects = [...new Set(pts.map(g => g.subject))];
   const W = 400, H = 180, P = 28, x = d => P + (days.length > 1 ? days.indexOf(d) / (days.length - 1) : 0.5) * (W - 2 * P), y = v => H - P - v / 20 * (H - 2 * P);
   const COLORS = xsColors();
   const lines = subjects.map((s, i) => {
     const c = COLORS[i % COLORS.length], ps = pts.filter(g => g.subject === s);
     return `<polyline points="${ps.map(g => `${x(g.date)},${y(on20(g.grade))}`).join(' ')}" fill="none" stroke="${c}" stroke-width="2.5"/>` +
-      ps.map(g => `<circle cx="${x(g.date)}" cy="${y(on20(g.grade))}" r="4" fill="${c}"><title>${esc(s)} : ${esc(g.grade)} (${g.date})</title></circle>`).join('');
+      ps.map(g => `<circle cx="${x(g.date)}" cy="${y(on20(g.grade))}" r="4" fill="${c}"><title>${esc(t('ui.xs.pointTitle', { subject: s, grade: g.grade, date: g.date }))}</title></circle>`).join('');
   }).join('');
   const grid = [0, 10, 20].map(v => `<line x1="${P}" x2="${W - P}" y1="${y(v)}" y2="${y(v)}" style="stroke:var(--color-divider)"/><text x="${P - 6}" y="${y(v) + 4}" text-anchor="end" font-size="10" style="fill:var(--color-text-muted)">${v}</text>`).join('');
   const step = Math.ceil(days.length / 6); // max ~6 étiquettes
   const labels = days.map((d, i) => i % step ? '' : `<text x="${x(d)}" y="${H - 6}" text-anchor="middle" font-size="10" style="fill:var(--color-text-muted)">${xsDay(d)}</text>`).join('');
   const legend = subjects.map((s, i) => `<span><i style="background:${COLORS[i % COLORS.length]}"></i>${esc(s)}</span>`).join('');
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Évolution des notes par matière">${grid}${lines}${labels}</svg><div class="xs-legend">${legend}</div>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(t('ui.xs.chartAria'))}">${grid}${lines}${labels}</svg><div class="xs-legend">${legend}</div>`;
 }
 
 function xsHtml() {
   const kids = state?.children || [], name = id => esc(kids.find(c => c.id === id)?.name || '?');
-  const who = xs.family ? 'la famille' : esc(kids[statsChildIndex]?.name || '');
-  const tabs = [['grades', '📘 Notes'], ['rewards', '🛒 Récompenses'], ['sanctions', '⚠️ Sanctions']];
-  const childCol = xs.family ? ['Enfant'] : [], childCell = r => xs.family ? [name(r.childId)] : [];
+  const tabs = [['grades', 'ui.xs.tab.grades'], ['rewards', 'ui.xs.tab.rewards'], ['sanctions', 'ui.xs.tab.sanctions']];
+  const head = k => esc(t(k));
+  const childCol = xs.family ? [head('ui.stats.child')] : [], childCell = r => xs.family ? [name(r.childId)] : [];
+  const none = k => `<p class="text-muted" style="margin:0;font-size:13px">${esc(t(k))}</p>`;
   const d = xs.data;
   let body;
   if (xs.err) body = `<p style="color:var(--color-accent-700);margin:0">⚠️ ${esc(xs.err)}</p>`;
-  else if (!d) body = '<p class="text-muted" style="margin:0">Chargement…</p>';
+  else if (!d) body = `<p class="text-muted" style="margin:0">${esc(t('ui.common.loading'))}</p>`;
   else if (xs.tab === 'grades') {
-    const g = d.grades, trend = { improving: '📈 En progrès', declining: '📉 En baisse', stable: '➡️ Stable' }[g.trend] || '—';
+    const g = d.grades, trend = { improving: 'ui.xs.trend.improving', declining: 'ui.xs.trend.declining', stable: 'ui.xs.trend.stable' }[g.trend];
     body = `
-      <div class="xs-boxes">${xsBox('XP gagnés', g.totalXP, 'var(--color-accent-2-800)')}${xsBox('Or 🪙 gagné', g.totalGold, 'var(--color-accent-700)')}${xsBox('Notes', g.grades.length)}${xsBox('Tendance', `<small>${trend}</small>`, 'var(--color-text)')}</div>
+      <div class="xs-boxes">${xsBox(head('ui.stats.xpEarned'), g.totalXP, 'var(--color-accent-2-800)')}${xsBox(head('ui.xs.goldEarned'), g.totalGold, 'var(--color-accent-700)')}${xsBox(head('ui.xs.grades'), g.grades.length)}${xsBox(head('ui.xs.trend'), `<small>${trend ? esc(t(trend)) : '—'}</small>`, 'var(--color-text)')}</div>
       <div class="xs-grid">
-        <div class="card elev-sm xs-card"><div class="xs-title">Évolution par matière (/20)</div>${xsGradeChart(g.grades)}</div>
-        <div class="card elev-sm xs-card"><div class="xs-title">Notes par jour</div>${xsBars(Object.entries(g.byDay).sort().map(([k, v]) => [xsDay(k), v.count])) || '<p class="text-muted" style="margin:0;font-size:13px">Aucune note datée.</p>'}</div>
+        <div class="card elev-sm xs-card"><div class="xs-title">${esc(t('ui.xs.bySubjectChart'))}</div>${xsGradeChart(g.grades)}</div>
+        <div class="card elev-sm xs-card"><div class="xs-title">${esc(t('ui.xs.gradesPerDay'))}</div>${xsBars(Object.entries(g.byDay).sort().map(([k, v]) => [xsDay(k), v.count])) || none('ui.xs.noDatedGrade')}</div>
       </div>
-      <div class="card elev-sm xs-card"><div class="xs-title">Moyennes par matière</div>${xsTable(['Matière', 'Notes', 'Moyenne /20'], Object.entries(g.bySubject).map(([s, v]) => [esc(s), v.count, v.avg ?? '—']))}</div>
-      <div class="card elev-sm xs-card"><div class="xs-title">Toutes les notes</div>${xsTable([...childCol, 'Date', 'Matière', 'Note', 'XP', 'Or'], g.grades.slice().reverse().map(r => [...childCell(r), xsDay(r.date), esc(r.subject), esc(r.grade), r.xp, r.gold]))}</div>`;
+      <div class="card elev-sm xs-card"><div class="xs-title">${esc(t('ui.xs.averages'))}</div>${xsTable([head('ui.xs.subject'), head('ui.xs.grades'), head('ui.xs.average')], Object.entries(g.bySubject).map(([s, v]) => [esc(s), v.count, v.avg ?? '—']))}</div>
+      <div class="card elev-sm xs-card"><div class="xs-title">${esc(t('ui.xs.allGrades'))}</div>${xsTable([...childCol, head('ui.stats.date'), head('ui.xs.subject'), head('ui.xs.grade'), 'XP', head('ui.stats.gold')], g.grades.slice().reverse().map(r => [...childCell(r), esc(xsDay(r.date)), esc(r.subject), esc(r.grade), r.xp, r.gold]))}</div>`;
   } else if (xs.tab === 'rewards') {
     const r = d.rewards;
     body = `
-      ${r.mostPopular ? `<div class="xs-badge">🏆 La plus populaire : <b>${esc(r.mostPopular)}</b> (${r.byReward[r.mostPopular].count}×)</div>` : ''}
-      <div class="xs-boxes">${xsBox('Total dépensé', r.totalSpent + ' 🪙', 'var(--color-accent-700)')}${xsBox('Coût moyen', r.avgCost + ' 🪙')}${xsBox('Achats', r.purchases.length)}${xsFreq(r.frequency)}</div>
-      <div class="card elev-sm xs-card"><div class="xs-title">Récompenses achetées</div>${xsTable([...childCol, 'Date', 'Récompense', 'Coût'], r.purchases.slice().reverse().map(p => [...childCell(p), xsDay(p.purchaseDate), esc(p.name), p.cost + ' 🪙']))}</div>`;
+      ${r.mostPopular ? `<div class="xs-badge">${esc(t('ui.xs.mostPopular'))} <b>${esc(r.mostPopular)}</b> (${r.byReward[r.mostPopular].count}×)</div>` : ''}
+      <div class="xs-boxes">${xsBox(head('ui.xs.totalSpent'), r.totalSpent + ' 🪙', 'var(--color-accent-700)')}${xsBox(head('ui.xs.avgCost'), r.avgCost + ' 🪙')}${xsBox(head('ui.xs.purchases'), r.purchases.length)}${xsFreq(r.frequency)}</div>
+      <div class="card elev-sm xs-card"><div class="xs-title">${esc(t('ui.xs.rewardsBought'))}</div>${xsTable([...childCol, head('ui.stats.date'), head('ui.xs.reward'), head('ui.xs.cost')], r.purchases.slice().reverse().map(p => [...childCell(p), esc(xsDay(p.purchaseDate)), esc(p.name), p.cost + ' 🪙']))}</div>`;
   } else {
     const s = d.sanctions;
     body = `
-      ${s.mostCommon ? `<div class="xs-badge">📌 Motif le plus fréquent : <b>${esc(s.mostCommon)}</b> (${s.byMotif[s.mostCommon].count}×)</div>` : ''}
-      <div class="xs-boxes">${xsBox('Sanctions', s.totalCount)}${xsBox('Or perdu', s.totalGoldLost + ' 🪙', 'var(--color-accent-700)')}${xsBox('Moyenne', s.avgGoldPerSanction + ' 🪙')}${xsFreq(s.frequency)}</div>
-      <div class="card elev-sm xs-card"><div class="xs-title">Sanctions</div>${xsTable([...childCol, 'Date', 'Motif', 'Or perdu'], s.sanctions.slice().reverse().map(x => [...childCell(x), xsDay(x.date), esc(x.motif), '−' + x.gold + ' 🪙']))}</div>`;
+      ${s.mostCommon ? `<div class="xs-badge">${esc(t('ui.xs.mostCommon'))} <b>${esc(s.mostCommon)}</b> (${s.byMotif[s.mostCommon].count}×)</div>` : ''}
+      <div class="xs-boxes">${xsBox(head('ui.xs.sanctions'), s.totalCount)}${xsBox(head('ui.xs.goldLost'), s.totalGoldLost + ' 🪙', 'var(--color-accent-700)')}${xsBox(head('ui.xs.average2'), s.avgGoldPerSanction + ' 🪙')}${xsFreq(s.frequency)}</div>
+      <div class="card elev-sm xs-card"><div class="xs-title">${esc(t('ui.xs.sanctions'))}</div>${xsTable([...childCol, head('ui.stats.date'), head('ui.xs.motif'), head('ui.xs.goldLost')], s.sanctions.slice().reverse().map(x => [...childCell(x), esc(xsDay(x.date)), esc(x.motif), '−' + x.gold + ' 🪙']))}</div>`;
   }
+  const title = xs.family ? t('ui.xs.familyTitle') : t('ui.xs.childTitle', { name: kids[statsChildIndex]?.name || '' });
   return `
-    <h2 style="margin:0 0 10px;font-size:20px">Statistiques de ${who}</h2>
+    <h2 style="margin:0 0 10px;font-size:20px">${esc(title)}</h2>
     <div class="xs-filters">
-      <label>Du <input class="input" type="date" id="xs-start" value="${xs.start}" max="${today()}"></label>
-      <label>Au <input class="input" type="date" id="xs-end" value="${xs.end}" max="${today()}"></label>
-      <label class="xs-check"><input type="checkbox" id="xs-family"${xs.family ? ' checked' : ''}> Toute la famille</label>
+      <label>${esc(t('ui.xs.from'))} <input class="input" type="date" id="xs-start" value="${esc(xs.start)}" max="${today()}"></label>
+      <label>${esc(t('ui.xs.to'))} <input class="input" type="date" id="xs-end" value="${esc(xs.end)}" max="${today()}"></label>
+      <label class="xs-check"><input type="checkbox" id="xs-family"${xs.family ? ' checked' : ''}> ${esc(t('ui.xs.wholeFamily'))}</label>
     </div>
-    <div class="xs-tabs" role="tablist">${tabs.map(([id, l]) => `<button class="btn ${xs.tab === id ? 'btn-primary' : 'btn-secondary'}" role="tab" aria-selected="${xs.tab === id}" data-xs-tab="${id}">${l}</button>`).join('')}</div>
+    <div class="xs-tabs" role="tablist">${tabs.map(([id, k]) => `<button class="btn ${xs.tab === id ? 'btn-primary' : 'btn-secondary'}" role="tab" aria-selected="${xs.tab === id}" data-xs-tab="${id}">${esc(t(k))}</button>`).join('')}</div>
     <div class="xs-body">${body}</div>`;
 }
 function xsPaint() { const el = document.getElementById('xs-stats'); if (el) el.innerHTML = xsHtml(); }
@@ -2106,9 +2193,9 @@ document.body.addEventListener('change', e => {
 
 /* ── render ── */
 
-const TABS = {
-  enfant: [['accueil', '⚔️', 'Quêtes'], ['notes', '📘', 'Notes'], ['recompenses', '🛒', 'Boutique']],
-  parent: [['taches', '⚔️', 'Quêtes'], ['grades', '📘', 'Notes'], ['sanctions', '🛒', 'Boutique'], ['stats', '📊', 'Statistiques'], ['enfants', '🧒', 'Enfants'], ['famille', '👪', 'Famille']],
+const TABS = {   // [id, icône, clé du libellé]
+  enfant: [['accueil', '⚔️', 'ui.nav.quests'], ['notes', '📘', 'ui.nav.grades'], ['recompenses', '🛒', 'ui.nav.shop']],
+  parent: [['taches', '⚔️', 'ui.nav.quests'], ['grades', '📘', 'ui.nav.grades'], ['sanctions', '🛒', 'ui.nav.shop'], ['stats', '📊', 'ui.nav.stats'], ['enfants', '🧒', 'ui.nav.children'], ['famille', '👪', 'ui.nav.family']],
 };
 const SCREENS = { accueil: screenAccueil, notes: screenNotes, recompenses: screenRecompenses, taches: screenTaches, grades: screenGrades, sanctions: screenSanctions, stats: screenStats, enfants: screenEnfants, famille: screenFamille };
 
@@ -2118,19 +2205,21 @@ function setNav(html) {
   document.querySelector('.phone').classList.toggle('no-nav', html === '');
 }
 
+let langRenderPending = false;
 function render() {
+  langRenderPending = false;
   console.log('[RENDER] Called - me:', !!me, 'families:', families.length, 'state:', !!state);
   // Always normalize state before rendering to ensure all arrays are properly formatted
   if (state) normalizeFamilyData(state);
   const role = state ? state.role : 'enfant';
   const mainEl = document.getElementById('main');
   console.log('[RENDER-DOM] main element:', !!mainEl);
+  if (me) { syncAppearance(); syncLanguage(); }   // le profil connecté l'emporte sur l'appareil
   document.querySelector('.topbar > span').textContent =
-    (state && role === 'parent' && me && parentUnlocked) ? '👪 ' + state.name : 'DailyKids Quest IV';
+    (state && role === 'parent' && me && parentUnlocked) ? '👪 ' + state.name : t('ui.app.title');
   document.getElementById('role-seg').style.display = me ? '' : 'none';
   document.getElementById('logout-btn').style.display = me ? '' : 'none';
   const roleInput = document.querySelector(`#role-seg input[value=${role}]`); if (roleInput) roleInput.checked = true;
-  if (me) syncAppearance();   // le profil connecté l'emporte sur l'appareil
 
   if (!me) { console.log('[RENDER-AUTH] me is null, calling renderAuth()'); hideSelect(); renderAuth(); console.log('[RENDER-AUTH-DONE] renderAuth returned'); return; }
   if (!families.length) { hideSelect(); state = null; return renderNoFamily(); }
@@ -2146,7 +2235,7 @@ function render() {
   sel.innerHTML = state.children.map((c, i) => `<option value="${i}"${i === state.activeChild ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
 
   if (state.role === 'enfant' && !state.children.length) {
-    document.getElementById('main').innerHTML = '<p class="text-muted" style="padding:24px 20px">Aucun enfant configuré. Un parent doit en ajouter un.</p>';
+    document.getElementById('main').innerHTML = `<p class="text-muted" style="padding:24px 20px">${esc(t('ui.child.none'))}</p>`;
     setNav('');
     return;
   }
@@ -2155,9 +2244,9 @@ function render() {
     document.getElementById('main').innerHTML = `
       <div style="padding:60px 20px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center">
         <div style="font-size:44px">🔒</div>
-        <h3 style="margin:0">Salut ${esc(child().name)} !</h3>
-        <p class="text-muted" style="margin:0">${child().pin ? 'Entre ton code PIN pour ouvrir tes pages.' : 'Crée ton code PIN pour commencer.'}</p>
-        <button class="btn btn-primary" style="margin-top:8px" data-action="unlock-child">${child().pin ? 'Entrer mon code' : 'Créer mon code'}</button>
+        <h3 style="margin:0">${esc(t('ui.lock.hello', { name: child().name }))}</h3>
+        <p class="text-muted" style="margin:0">${esc(t(child().pin ? 'ui.lock.enterHelp' : 'ui.lock.createHelp'))}</p>
+        <button class="btn btn-primary" style="margin-top:8px" data-action="unlock-child">${esc(t(child().pin ? 'ui.lock.enter' : 'ui.lock.create'))}</button>
       </div>`;
     setNav('');
     return;
@@ -2165,7 +2254,7 @@ function render() {
   if (state.tab === 'stats') {
     document.getElementById('main').innerHTML = screenStats();
     setNav(TABS[state.role].map(([id, ico, label]) =>
-      `<button class="${id === state.tab ? 'active' : ''}" data-action="nav" data-tab="${id}"><span class="ico">${ico}</span><span>${label}</span></button>`).join(''));
+      `<button class="${id === state.tab ? 'active' : ''}" data-action="nav" data-tab="${id}"><span class="ico">${ico}</span><span>${esc(t(label))}</span></button>`).join(''));
     loadXsStats();
     const childId = state.children[statsChildIndex]?.id;
     console.log('[SCREEN-STATS] Calling getTaskStats - childId:', childId, 'period:', statsPeriod, 'children:', state.children?.map(c => ({ name: c.name, id: c.id })));
@@ -2185,41 +2274,29 @@ function render() {
     document.getElementById('main').innerHTML = SCREENS[state.tab]();
     if (state.tab === 'enfants') loadQuickStats();
     setNav(TABS[state.role].map(([id, ico, label]) =>
-      `<button class="${id === state.tab ? 'active' : ''}" data-action="nav" data-tab="${id}"><span class="ico">${ico}</span><span>${label}</span></button>`).join(''));
+      `<button class="${id === state.tab ? 'active' : ''}" data-action="nav" data-tab="${id}"><span class="ico">${ico}</span><span>${esc(t(label))}</span></button>`).join(''));
   }
 }
 
 /* ── PIN enfant (côté client, stocké dans la donnée famille) ── */
 // ponytail: PIN en clair dans la donnée famille — barrière anti-fratrie sur un appareil, pas de la vraie sécurité
-function createPin(label) {
-  const p1 = prompt(`Créer un code PIN ${label} (4 chiffres) :`);
-  if (!p1 || !/^\d{4}$/.test(p1)) { if (p1 !== null) alert('PIN invalide : 4 chiffres attendus.'); return null; }
-  if (prompt('Confirmer le code PIN :') !== p1) { alert('Les codes ne correspondent pas.'); return null; }
-  return p1;
-}
-function checkPin(pin, label) {
-  const p = prompt(`Code PIN ${label} :`);
-  if (p === pin) return true;
-  if (p !== null) alert('Code incorrect.');
-  return false;
-}
 function renderPinPrompt(mode = 'create') {
   const c = child();
-  const title = mode === 'create' ? 'Créer ton code PIN' : 'Entre ton code PIN';
-  const desc = mode === 'create' ? 'Choisis un code PIN à 4 chiffres' : 'Code PIN de ' + c.name;
-  const confirmField = mode === 'create' ? '<div class="field" style="margin:0;width:100%"><label>Confirmer le code PIN</label><input class="input" id="pin-input-2" type="password" placeholder="****" maxlength="4" style="text-align:center;font-size:24px;letter-spacing:8px"></div>' : '';
+  const title = t(mode === 'create' ? 'ui.pin.createTitle' : 'ui.pin.enterTitle');
+  const desc = mode === 'create' ? t('ui.pin.createDesc') : t('ui.pin.enterDesc', { name: c.name });
+  const confirmField = mode === 'create' ? `<div class="field" style="margin:0;width:100%"><label>${esc(t('ui.pin.confirm'))}</label><input class="input" id="pin-input-2" type="password" placeholder="****" maxlength="4" style="text-align:center;font-size:24px;letter-spacing:8px"></div>` : '';
   document.getElementById('main').innerHTML = `
   <div style="padding:40px 24px;display:flex;flex-direction:column;align-items:center;gap:14px;max-width:440px;width:100%;margin:0 auto">
     <div style="font-size:40px">🔐</div>
-    <h2 style="margin:0;text-align:center">${title}</h2>
-    <p class="text-muted" style="margin:0;text-align:center;font-size:13px">${desc}</p>
+    <h2 style="margin:0;text-align:center">${esc(title)}</h2>
+    <p class="text-muted" style="margin:0;text-align:center;font-size:13px">${esc(desc)}</p>
     <div class="field" style="margin:0;width:100%">
-      <label>Code PIN (4 chiffres)</label>
+      <label>${esc(t('ui.pin.label'))}</label>
       <input class="input" id="pin-input-1" type="password" placeholder="****" maxlength="4" style="text-align:center;font-size:24px;letter-spacing:8px">
     </div>
     ${confirmField}
-    <button class="btn btn-primary btn-block" data-action="submit-pin" data-mode="${mode}">Valider</button>
-    <button class="btn btn-ghost btn-block" data-action="cancel-pin">Annuler</button>
+    <button class="btn btn-primary btn-block" data-action="submit-pin" data-mode="${mode}">${esc(t('ui.pin.submit'))}</button>
+    <button class="btn btn-ghost btn-block" data-action="cancel-pin">${esc(t('ui.common.cancel'))}</button>
   </div>`;
   setNav('');
 }
@@ -2264,6 +2341,10 @@ function onAuthed(r, rememberMe = false) {
 
 }
 
+// autres demandes en attente pour la même quête (anciennes données): annulées, sinon les valider créditerait plusieurs fois
+function settleDuplicates(req) {
+  for (const r of state.taskRequests || []) if (r !== req && r.status === 'pending' && r.child === req.child && r.taskIndex === req.taskIndex && r.taskName === req.taskName) r.status = 'cancelled';
+}
 const ACTIONS = {
   nav: el => { state.tab = el.dataset.tab; },
   'toggle-task': async (el) => {
@@ -2276,7 +2357,8 @@ const ACTIONS = {
     if (!t.done) {
       // Enfant coche la tâche → créer une demande de validation (pending)
       state.taskRequests = state.taskRequests || [];
-      state.taskRequests.push({
+      // idempotent: une demande déjà en attente pour cette quête suffit
+      if (!state.taskRequests.some(r => r.child === c.name && r.taskIndex === i && r.taskName === t.name && r.status === 'pending')) state.taskRequests.push({
         id: 'task_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8), child: c.name, taskIndex: i, taskName: t.name, xp: t.xp, gold: t.gold,
         status: 'pending', submittedAt: Date.now()
       });
@@ -2304,20 +2386,20 @@ const ACTIONS = {
   },
   'del-task': el => { child().tasks.splice(+el.dataset.i, 1); },
   'remind-task': async el => {
-    const c = child(), t = c.tasks[+el.dataset.i];
+    const c = child(), task = c.tasks[+el.dataset.i];
     try {
-      const r = await api('remindQuest', { familyId: state.id, childId: c.id, taskId: t.id });
-      flash(r.sent ? `🔔 Rappel envoyé à ${c.name}` : `🔕 ${c.name} n'a pas activé les notifications`);
+      const r = await api('remindQuest', { familyId: state.id, childId: c.id, taskId: task.id });
+      flash(t(r.sent ? 'ui.task.reminderSent' : 'ui.task.reminderNoPush', { name: c.name }));
     }
     catch (e) { flash('⚠️ ' + e); }
   },
   'add-reminder': () => {
     const days = [...document.querySelectorAll('input[name="rem-day"]:checked')].map(e => +e.value);
     const time = val('rem-time');
-    if (!days.length || !time) return alert('Choisis au moins un jour et une heure.');
+    if (!days.length || !time) return alert(t('ui.reminders.daysRequired'));
     const r = { id: `rem-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, childId: val('rem-child'), days, time, enabled: true };
     const q = val('rem-quest');
-    if (q && !state.children.find(k => k.id === r.childId)?.tasks?.some(t => t.name === q)) return alert('Cette quête n\'appartient pas à cet enfant.');
+    if (q && !state.children.find(k => k.id === r.childId)?.tasks?.some(t => t.name === q)) return alert(t('ui.reminders.wrongQuest'));
     if (q) r.questName = q;
     (state.reminders ||= []).push(r);
   },
@@ -2326,14 +2408,14 @@ const ACTIONS = {
   'del-reminder': el => { const [r] = state.reminders.splice(+el.dataset.i, 1); if (r) (state.remindersDeleted ||= []).push(r.id); },
   'save-event': () => {
     const name = val('ev-name').trim(), start = val('ev-start'), end = val('ev-end');
-    if (!name || !start || !end) return alert('Nom et dates requis.');
-    if (start > end) return alert('La date de fin doit suivre la date de début.');
+    if (!name || !start || !end) return alert(t('ui.events.required'));
+    if (start > end) return alert(t('ui.events.endBeforeStart'));
     const ev = { id: eventEdit || `ev-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, name, start, end, xpMult: +val('ev-xp'), goldMult: +val('ev-gold') };
     const childIds = [...document.querySelectorAll('input[name="ev-child"]:checked')].map(e => e.value);
     if (childIds.length) ev.childIds = childIds;
     state.events ||= [];
     const i = state.events.findIndex(x => x.id === ev.id);
-    if (i < 0 && state.events.length >= 20) return alert('20 événements au maximum: supprimez-en un d\'abord.');
+    if (i < 0 && state.events.length >= 20) return alert(t('ui.events.tooMany', { max: 20 }));
     if (i >= 0) state.events[i] = ev; else state.events.push(ev);
     eventEdit = null;
   },
@@ -2344,7 +2426,7 @@ const ACTIONS = {
   'add-task': () => {
     const name = val('new-task-name'), xp = parseInt(val('new-task-xp'), 10), gold = parseInt(val('new-task-gold') || '0', 10);
     const frequency = document.getElementById('new-task-freq').value || 'daily';
-    if (!name || !(xp > 0) || !(gold >= 0)) return alert('Nom et XP (> 0) requis.');
+    if (!name || !(xp > 0) || !(gold >= 0)) return alert(t('ui.quests.required'));
     child().tasks.push({ id: 'task-' + Math.random().toString(36).substring(2, 10), icon: '⭐', name, xp, gold, done: false, completedAt: null, frequency });
     document.getElementById('new-task-name').value = '';
     document.getElementById('new-task-xp').value = '';
@@ -2358,7 +2440,7 @@ const ACTIONS = {
   'add-quest-def': () => {
     const name = val('qd-name'), xp = parseInt(val('qd-xp'), 10), gold = parseInt(val('qd-gold') || '0', 10);
     const frequency = document.getElementById('qd-freq').value || 'daily';
-    if (!name || !(xp > 0) || !(gold >= 0)) return alert('Nom et XP (> 0) requis.');
+    if (!name || !(xp > 0) || !(gold >= 0)) return alert(t('ui.quests.required'));
     // ponytail: generate ID immediately to prevent triplication on syncs (each sync was generating a new random ID)
     const id = 'quest-' + Math.random().toString(36).substring(2, 10);
     state.questList.push({ id, icon: '⭐', name, xp, gold, frequency });
@@ -2427,6 +2509,7 @@ const ACTIONS = {
       logAction('task_approved', req.taskName, { child: req.child }, 'failed');
     }
     req.status = 'approved';
+    settleDuplicates(req);
     // Set stats child index so parent will see this child's stats next
     if (found && childIndex >= 0) {
       statsChildIndex = childIndex;
@@ -2445,13 +2528,13 @@ const ACTIONS = {
       if (task) task.done = false;
       logAction('task_rejected', req.taskName, { child: req.child, rejector: me?.name });
     }
-    if (req) req.status = 'rejected';
+    if (req) { req.status = 'rejected'; settleDuplicates(req); }
     await save();
     render();
   },
   'propose-quest': () => {
     const name = val('propose-quest-name');
-    if (!name) return alert('Nom requis.');
+    if (!name) return alert(t('ui.home.nameRequired'));
     state.proposals = state.proposals || [];
     const c = child();
     state.proposals.push({ icon: '⭐', name, child: c.name, status: 'pending', type: 'quest', proposedAt: Date.now() });
@@ -2464,7 +2547,7 @@ const ACTIONS = {
       const raw = inp.value.trim();
       if (!raw) return;
       const r = gradeReward(raw.split('/')[0]);
-      if (r === null) return alert(`Note invalide : « ${raw} » (attendu : 0 à 20)`);
+      if (r === null) return alert(t('ui.parentGrades.invalid', { grade: raw }));
       const g = child().grades[+inp.dataset.grade];
       g.grade = raw.includes('/') ? raw : `${raw}/20`;
       g.xp = r.xp; g.gold = r.gold;
@@ -2535,7 +2618,7 @@ const ACTIONS = {
   },
   'add-sanction-def': () => {
     const name = val('sanction-motif'), gold = parseInt(val('sanction-pts'), 10);
-    if (!name || !(gold > 0)) return alert('Motif et or (> 0) requis.');
+    if (!name || !(gold > 0)) return alert(t('ui.sanctions.required'));
     state.sanctionsList.push({ name, gold });
   },
   'del-sanction-def': el => { state.sanctionsList.splice(+el.dataset.i, 1); },
@@ -2543,13 +2626,13 @@ const ACTIONS = {
   'submit-pin': async () => {
     const c = child(), mode = document.querySelector('[data-action="submit-pin"]').dataset.mode;
     const pin1 = val('pin-input-1');
-    if (!/^\d{4}$/.test(pin1)) { authMsg = 'PIN invalide : 4 chiffres attendus.'; render(); return; }
+    if (!/^\d{4}$/.test(pin1)) { authMsg = t('ui.pin.invalid'); render(); return; }
     if (mode === 'create') {
       const pin2 = val('pin-input-2');
-      if (pin1 !== pin2) { authMsg = 'Les codes ne correspondent pas.'; render(); return; }
+      if (pin1 !== pin2) { authMsg = t('ui.pin.mismatch'); render(); return; }
       c.pin = pin1;
     } else if (pin1 !== c.pin) {
-      authMsg = 'Code PIN incorrect.'; render(); return;
+      authMsg = t('ui.pin.wrong'); render(); return;
     }
     creatingPin = false; await save(); unlocked.add(c.name); render();
   },
@@ -2557,7 +2640,7 @@ const ACTIONS = {
   'submit-grade': async () => {
     const subject = val('grade-subject').trim(), gradeVal = val('grade-value').trim(), gold = parseInt(val('grade-gold'), 10);
     gradeForm = { subject, grade: gradeVal, gold: val('grade-gold') };
-    if (!subject || !gradeVal || !gold || gold <= 0) { gradeForm.err = 'Matière, note et or (> 0) requis.'; return; }
+    if (!subject || !gradeVal || !gold || gold <= 0) { gradeForm.err = t('ui.childGrades.required'); return; }
     if (!Grades.parseGrade(gradeVal, state.gradeScale).ok) { gradeForm.err = gradeHint(); return; }
     const c = child();
     console.log(`[GRADE-SUBMIT-START] Submitting: ${subject} ${gradeVal} (${gold}🪙) for child: ${c.name}`);
@@ -2565,7 +2648,7 @@ const ACTIONS = {
     try {
       let result;
       try { result = await api('submitGrade', { familyId: state.id, childName: c.name, subject, grade: gradeVal, gold }); }
-      catch (e) { gradeForm.err = String(e) === 'Note invalide.' ? gradeHint() : '⚠️ ' + e; return; }   // ex: tableau modifié entre-temps
+      catch (e) { gradeForm.err = String(e) === t('api.grade.invalid') ? gradeHint() : '⚠️ ' + e; return; }   // ex: tableau modifié entre-temps
       gradeForm = {};
       console.log(`[GRADE-SUBMIT-RESPONSE] Received:`, JSON.stringify({ status: 200, gradeCount: result.family?.gradeRequests?.length || 0, grades: result.family?.gradeRequests?.map(g => `${g.subject}/${g.grade}`) || [] }));
       if (result.family) {
@@ -2595,7 +2678,7 @@ const ACTIONS = {
   'ap-accent': el => changeAppearance(el.closest('[data-ap]').dataset.ap, { accent: el.dataset.v }),
   'ap-toggle': () => { apOpen = !apOpen; apMsg = ''; },
   'ap-child': el => { apChild = apChild === el.dataset.id ? null : el.dataset.id; },
-  'ap-paris': () => { setDeviceLocation(null); apMsg = 'Coucher du soleil calculé pour Paris.'; },
+  'ap-paris': () => { setDeviceLocation(null); apMsg = t('ui.appearance.paris'); },
   // la permission n'est demandée qu'ici, au clic
   'ap-locate': async () => {
     const pos = await new Promise(ok => {
@@ -2604,7 +2687,7 @@ const ACTIONS = {
     });
     const r2 = v => Math.round(v * 100) / 100;   // ~1 km suffit pour le coucher du soleil
     setDeviceLocation(pos ? { lat: r2(pos.coords.latitude), lon: r2(pos.coords.longitude) } : null);
-    apMsg = pos ? '' : 'Localisation refusée ou indisponible : le coucher du soleil est calculé pour Paris.';
+    apMsg = pos ? '' : t('ui.appearance.locateFailed');
   },
   'save-scale': () => {
     const rows = readScale();
@@ -2613,10 +2696,10 @@ const ACTIONS = {
     state.gradeScale = rows.map(r => ({ labels: r.labels, value: +r.value }));
     scaleDraft = null; scaleDirty = true;
   },
-  'reset-scale': () => { state.gradeScale = structuredClone(Grades.DEFAULT_SCALE); scaleDraft = null; scaleErr = ''; scaleDirty = true; },
+  'reset-scale': () => { state.gradeScale = structuredClone(Grades.defaultScale(I18n.getLocale())); scaleDraft = null; scaleErr = ''; scaleDirty = true; },
   'propose-reward': () => {
     const name = val('proposal-name'), cost = parseInt(val('proposal-cost'), 10);
-    if (!name || !(cost > 0)) return alert('Idée et points (> 0) requis.');
+    if (!name || !(cost > 0)) return alert(t('ui.shop.ideaRequired'));
     state.proposals.push({ child: child().name, name, cost, type: 'reward', status: 'pending' });
   },
   'install-app': async () => {
@@ -2634,7 +2717,7 @@ const ACTIONS = {
     if (!p) return;
     const xp = parseInt(document.querySelector(`.quest-xp-${i}`)?.value || '0', 10);
     const gold = parseInt(document.querySelector(`.quest-gold-${i}`)?.value || '0', 10);
-    if (!(xp > 0) || !(gold >= 0)) return alert('XP (> 0) et Or (≥ 0) requis.');
+    if (!(xp > 0) || !(gold >= 0)) return alert(t('ui.proposals.questRequired'));
     p.status = 'approved'; // statut, pas suppression (voir approve-proposal)
     state.questList = state.questList || [];
     const id = 'quest-' + Math.random().toString(36).substring(2, 10);
@@ -2649,7 +2732,7 @@ const ACTIONS = {
     const cost = parseInt(document.querySelector(`.reward-cost-${i}`)?.value, 10);
     const lvl = parseInt(document.querySelector(`.reward-lvl-${i}`)?.value, 10);
     const reward = Proposals.rewardFromProposal(p, { cost, lvl });
-    if (!reward) return alert('Prix (≥ 1) et niveau (≥ 1) requis.');
+    if (!reward) return alert(t('ui.proposals.rewardRequired'));
     p.status = 'approved'; // statut, pas suppression: le serveur ré-ajouterait une proposition retirée côté client
     state.rewards.push(reward);
     logAction('reward_approved', p.name, { child: p.child, cost, lvl, approver: me?.name });
@@ -2667,7 +2750,7 @@ const ACTIONS = {
     if (!parsed.ok) { gradeFix = { id, grade: note, err: gradeHint() }; return; }
     let r;
     try { r = await api('approveGrade', { familyId: state.id, gradeId: id, gold: newGold, grade: parsed.text }); }
-    catch (e) { gradeFix = { id, grade: note, err: String(e) === 'Note invalide.' ? gradeHint() : '⚠️ ' + e }; return; }
+    catch (e) { gradeFix = { id, grade: note, err: String(e) === t('api.grade.invalid') ? gradeHint() : '⚠️ ' + e }; return; }
     if (parsed.text !== String(grade.grade ?? '')) { grade.submittedGrade ??= grade.grade; grade.grade = parsed.text; }
     grade.status = 'approved';
     grade.approvedAt = Date.now();
@@ -2687,7 +2770,7 @@ const ACTIONS = {
     if (!parsed.ok) { gradeEdit = { id, grade: note, err: gradeHint() }; return; }
     let r;
     try { r = await api('editGrade', { familyId: state.id, gradeId: id, grade: parsed.text }); }
-    catch (e) { gradeEdit = { id, grade: note, err: String(e) === 'Note invalide.' ? gradeHint() : '⚠️ ' + e }; return; }
+    catch (e) { gradeEdit = { id, grade: note, err: String(e) === t('api.grade.invalid') ? gradeHint() : '⚠️ ' + e }; return; }
     Object.assign(grade, r.grade);   // note, submittedGrade, editedAt du serveur: la sauvegarde qui suit ne la défait pas
     gradeEdit = null;
   },
@@ -2697,8 +2780,8 @@ const ACTIONS = {
   },
   'add-child': () => {
     const name = val('new-child-name');
-    if (!name) return alert('Prénom requis.');
-    if (state.children.some(c => c.name.toLowerCase() === name.toLowerCase())) return alert('Ce prénom existe déjà.');
+    if (!name) return alert(t('ui.children.nameRequired'));
+    if (state.children.some(c => c.name.toLowerCase() === name.toLowerCase())) return alert(t('ui.children.nameTaken'));
     const id = 'child-' + Math.random().toString(36).substring(2, 10);
     state.children.push({ id, name, xp: 0, gold: 0, tasks: [], grades: [], sanctions: [] });
     document.getElementById('new-child-name').value = '';
@@ -2706,7 +2789,7 @@ const ACTIONS = {
   'del-child': el => {
     const c = state.children[+el.dataset.i];
     const reserved = (state.rewards || []).some(r => r.childIds?.length && r.childIds.every(id => id === c?.id));
-    if (!c || !confirm(`Supprimer ${c.name} et toutes ses données${reserved ? ' et les articles qui lui sont réservés' : ''} ?`)) return;
+    if (!c || !confirm(t(reserved ? 'ui.children.deleteConfirmReserved' : 'ui.children.deleteConfirm', { name: c.name }))) return;
     state.children.splice(+el.dataset.i, 1);
     // Defensive: ensure arrays before filtering
     let requests = state.requests;
@@ -2735,7 +2818,7 @@ const ACTIONS = {
   },
   'reset-child-pin': el => {
     const c = state.children[+el.dataset.i];
-    if (!c || !confirm(`Réinitialiser le PIN de ${c.name} ? Il devra en créer un nouveau.`)) return;
+    if (!c || !confirm(t('ui.children.resetPinConfirm', { name: c.name }))) return;
     c.pin = null;
     unlocked.delete(c.name);
     render();
@@ -2747,10 +2830,10 @@ const ACTIONS = {
   'unlock-child-direct': async () => {
     const famname = val('ec-famname').trim(), name = val('ec-name').trim(), pin = val('ec-pin').trim();
     const rememberMe = document.getElementById('ec-remember')?.checked || false;
-    if (!famname || !name || !pin) { authMsg = 'Tous les champs requis.'; return; }
-    if (!/^\d{4}$/.test(pin)) { authMsg = 'PIN invalide (4 chiffres).'; return; }
+    if (!famname || !name || !pin) { authMsg = t('ui.auth.fieldsRequired'); return; }
+    if (!/^\d{4}$/.test(pin)) { authMsg = t('ui.authChild.pinInvalid'); return; }
     const r = await api('unlockChildDirect', { familyName: famname, childName: name, pin });
-    if (!r || !r.families || !r.families.length) { authMsg = 'Famille ou enfant introuvable, ou PIN incorrect.'; return; }
+    if (!r || !r.families || !r.families.length) { authMsg = t('ui.authChild.notFound'); return; }
     me = { email: name + '@enfant.local', name };
     token = r.token; // Store token for child authentication
     localStorage.setItem(TOKEN_KEY, token);
@@ -2774,7 +2857,7 @@ const ACTIONS = {
   },
   'add-reward': () => {
     const name = val('new-reward-name'), cost = parseInt(val('new-reward-cost'), 10), lvl = parseInt(val('new-reward-lvl') || '1', 10);
-    if (!name || !(cost > 0) || !(lvl >= 1)) return alert('Nom, prix (> 0) et niveau (≥ 1) requis.');
+    if (!name || !(cost > 0) || !(lvl >= 1)) return alert(t('ui.rewards.required'));
     const childIds = [...document.querySelectorAll('input[name="new-reward-child"]:checked')].map(e => e.value);
     state.rewards.push({ id: 'reward-' + Math.random().toString(36).substring(2, 10), icon: '🎁', name, cost, lvl, ...(childIds.length ? { childIds } : {}) });
   },
@@ -2786,7 +2869,7 @@ const ACTIONS = {
     for (const inp of box.querySelectorAll('[data-price-child]')) {
       if (inp.value.trim() === '') continue;
       const v = parseInt(inp.value, 10);
-      if (!(v >= 1)) return alert('Prix (≥ 1) requis, ou vide pour le prix commun.');
+      if (!(v >= 1)) return alert(t('ui.rewards.priceRequired'));
       prices[inp.dataset.priceChild] = v;
     }
     const childIds = [...box.querySelectorAll('[data-only-child]:checked')].map(e => e.dataset.onlyChild);
@@ -2835,7 +2918,7 @@ const ACTIONS = {
   login: async () => {
     const email = val('au-email').toLowerCase(), password = document.getElementById('au-pass').value;
     const rememberMe = document.getElementById('au-remember')?.checked || false;
-    if (!email || !password) { authMsg = 'Email et mot de passe requis.'; return; }
+    if (!email || !password) { authMsg = t('ui.auth.credentialsRequired'); return; }
     try {
       // Appel direct à l'API backend pour le login
       const r = await api('login', { email, password });
@@ -2850,12 +2933,12 @@ const ACTIONS = {
       const meData = await api('me', { email });
       onAuthed({ ...meData, token: idToken }, rememberMe);
     } catch (error) {
-      authMsg = typeof error === 'string' ? 'Erreur: ' + error : 'Erreur: ' + (error?.message || String(error));
+      authMsg = t('ui.common.error', { message: typeof error === 'string' ? error : (error?.message || String(error)) });
     }
   },
   signup: async () => {
     const name = val('au-name'), email = val('au-email').toLowerCase(), password = document.getElementById('au-pass').value, familyName = val('au-fam');
-    if (!name || !email || !password || !familyName) { authMsg = 'Tous les champs sont requis.'; return; }
+    if (!name || !email || !password || !familyName) { authMsg = t('ui.auth.allFieldsRequired'); return; }
     try {
       // Appel direct à l'API backend pour la création de compte + famille
       const r = await api('signup', { name, email, password, familyName });
@@ -2868,34 +2951,34 @@ const ACTIONS = {
       // Utilise le token pour initialiser la session
       onAuthed({ ...r, token: idToken });
     } catch (error) {
-      authMsg = typeof error === 'string' ? 'Erreur: ' + error : 'Erreur: ' + (error?.message || String(error));
+      authMsg = t('ui.common.error', { message: typeof error === 'string' ? error : (error?.message || String(error)) });
     }
   },
   unlockParent: async () => {
     const password = document.getElementById('pu-pass').value;
     const email = me?.email || localStorage.getItem('te-email');
     const r = await api('verifyPassword', { email, password });
-    if (r.ok) { parentUnlocked = true; authMsg = ''; } else authMsg = 'Mot de passe incorrect.';
+    if (r.ok) { parentUnlocked = true; authMsg = ''; } else authMsg = t('ui.unlock.wrong');
   },
   'auth-toggle': () => { authMode = authMode === 'login' ? 'signup' : 'login'; authMsg = ''; },
   'show-reset-password': () => { resetPasswordStep = 1; resetEmail = ''; resetMsg = ''; render(); },
   'reset-password-step1': async () => {
-    const email = val('reset-email'); if (!email) { resetMsg = 'Email requis.'; render(); return; }
+    const email = val('reset-email'); if (!email) { resetMsg = t('ui.reset.emailRequired'); render(); return; }
     try {
       const r = await api('reset-password', { step: 1, email });
       resetEmail = email; resetPasswordStep = 2; resetMsg = '';
-      if (r.devCode) { resetMsg = `🔧 Dev: Code = ${r.devCode}`; render(); document.getElementById('reset-code').value = r.devCode; }
+      if (r.devCode) { resetMsg = t('ui.reset.devCode', { code: r.devCode }); render(); document.getElementById('reset-code').value = r.devCode; }
       else render();
-    } catch (e) { resetMsg = 'Erreur: ' + String(e); render(); }
+    } catch (e) { resetMsg = t('ui.common.error', { message: String(e) }); render(); }
   },
   'reset-password-step2': async () => {
     const code = val('reset-code'), password = val('reset-password'), confirm = val('reset-password-confirm');
-    if (!code || !password || !confirm) { resetMsg = 'Tous les champs requis.'; render(); return; }
-    if (password !== confirm) { resetMsg = 'Les passwords ne correspondent pas.'; render(); return; }
+    if (!code || !password || !confirm) { resetMsg = t('ui.auth.fieldsRequired'); render(); return; }
+    if (password !== confirm) { resetMsg = t('ui.reset.mismatch'); render(); return; }
     try {
       await api('reset-password', { step: 2, email: resetEmail, code, password });
-      authMsg = 'Mot de passe changé! Reconnecte-toi.'; resetPasswordStep = 0; authMode = 'login';
-    } catch (e) { resetMsg = 'Erreur: ' + String(e); }
+      authMsg = t('ui.reset.done'); resetPasswordStep = 0; authMode = 'login';
+    } catch (e) { resetMsg = t('ui.common.error', { message: String(e) }); }
     render();
   },
   logout: async () => {
@@ -2913,7 +2996,7 @@ const ACTIONS = {
       me = null; families = []; state = null; parentUnlocked = false; authMode = 'login'; authMsg = ''; unlocked.clear();
       render();
     } catch (error) {
-      authMsg = 'Erreur de déconnexion: ' + error.message;
+      authMsg = t('ui.logout.error', { message: error.message });
       render();
     }
   },
@@ -2922,10 +3005,10 @@ const ACTIONS = {
     const familyId = el.dataset.id;
     console.log('[DELETE-FAMILY] Button clicked, familyId:', familyId);
     if (!familyId) {
-      alert('Erreur: ID de famille manquant');
+      alert(t('ui.family.missingId'));
       return;
     }
-    if (!confirm('Êtes-vous sûr de vouloir supprimer cette famille? Cette action ne peut pas être annulée.')) return;
+    if (!confirm(t('ui.family.deleteConfirm'))) return;
     try {
       console.log('[DELETE-FAMILY] Calling API with familyId:', familyId);
       await api('deleteFamily', { familyId });
@@ -2933,14 +3016,14 @@ const ACTIONS = {
       families = families.filter(f => f.id !== familyId);
       setActiveFamily(0);
       render();
-      alert('Famille supprimée avec succès!');
+      alert(t('ui.family.deleted'));
     } catch (err) {
       console.error('[DELETE-FAMILY] Error:', err);
-      alert('Erreur lors de la suppression: ' + err);
+      alert(t('ui.family.deleteFailed', { error: err }));
     }
   },
   'add-family': async () => {
-    const name = val('new-fam-name'); if (!name) { alert('Nom de la famille requis.'); return; }
+    const name = val('new-fam-name'); if (!name) { alert(t('ui.noFamily.nameRequired')); return; }
     const r = await api('createFamily', { name });
     families.push(r.family); setActiveFamily(families.length - 1); state.role = 'parent';
   },
@@ -2948,33 +3031,33 @@ const ACTIONS = {
     const email = val('invite-email').toLowerCase();
     const r = await api('invite', { familyId: state.id, email });
     replaceFamily(r.family);
-    alert(`${email} peut désormais gérer « ${state.name} » en se connectant avec cet email.`);
+    alert(t('ui.family.invitedAlert', { email, family: state.name }));
   },
   'remove-adult': async el => {
     const email = el.dataset.email;
-    if (!confirm(`Retirer l'accès de ${email} à « ${state.name} » ?`)) return;
+    if (!confirm(t('ui.family.removeConfirm', { email, family: state.name }))) return;
     const r = await api('removeAdult', { familyId: state.id, email });
     replaceFamily(r.family);
   },
   'change-password': async () => {
     const newPass = val('change-password-new');
     const confirmPass = val('change-password-confirm');
-    if (!newPass || !confirmPass) { authMsg = 'Tous les champs requis.'; render(); return; }
-    if (newPass !== confirmPass) { authMsg = 'Les mots de passe ne correspondent pas.'; render(); return; }
-    if (newPass.length < 6) { authMsg = 'Le mot de passe doit faire au moins 6 caractères.'; render(); return; }
+    if (!newPass || !confirmPass) { authMsg = t('ui.password.required'); render(); return; }
+    if (newPass !== confirmPass) { authMsg = t('ui.password.mismatch'); render(); return; }
+    if (newPass.length < 6) { authMsg = t('ui.password.tooShort'); render(); return; }
     try {
       const r = await api('changePassword', { newPassword: newPass });
       if (r.ok) {
-        authMsg = 'Mot de passe mis à jour avec succès!';
+        authMsg = t('ui.password.updated');
         document.getElementById('change-password-new').value = '';
         document.getElementById('change-password-confirm').value = '';
         setTimeout(() => { authMsg = ''; render(); }, 2000);
       } else {
-        authMsg = 'Erreur: ' + (r.error || 'Impossible de mettre à jour le mot de passe');
+        authMsg = t('ui.common.error', { message: r.error || t('ui.password.failed') });
       }
       render();
     } catch (e) {
-      authMsg = 'Erreur: ' + (typeof e === 'string' ? e : e?.message || String(e));
+      authMsg = t('ui.common.error', { message: typeof e === 'string' ? e : e?.message || String(e) });
       render();
     }
   },
@@ -3034,8 +3117,8 @@ document.body.addEventListener('click', async e => {
   const c = state.children[state.activeChild];
   if (state.role === 'enfant' && c) {
     const bonus = dailyBonusOf(c);
-    if (c.dailyBonusDay === state.day && bonus0 !== state.day) celebrate(`🎯 Mission accomplie ! +${bonus.xp} XP`);
-    else if (level(c.xp) > lvl0) celebrate(`⚔️ Niveau ${level(c.xp)} !`);
+    if (c.dailyBonusDay === state.day && bonus0 !== state.day) celebrate(esc(t('ui.celebrate.mission', { xp: bonus.xp })));
+    else if (level(c.xp) > lvl0) celebrate(esc(t('ui.celebrate.level', { level: level(c.xp) })));
   }
   await save(); render();
 });
@@ -3064,6 +3147,10 @@ document.body.addEventListener('change', e => {
   if (e.target.id === 'rem-child') { document.getElementById('rem-quest').innerHTML = remQuestOptions(e.target.value); return; }
   if (e.target.name === 'auth-role') { authRole = e.target.value; authMsg = ''; render(); return; }
   if (e.target.id === 'grade-subject-filter') { gradeFilter.subject = e.target.value; render(); return; }
+  if (e.target.dataset.apLang) {
+    changeLanguage(e.target.closest('[data-ap]').dataset.ap, e.target.value).then(render);
+    return;
+  }
   if (e.target.dataset.apTheme) {
     changeAppearance(e.target.closest('[data-ap]').dataset.ap, { [e.target.dataset.apTheme]: e.target.value }).then(render);
     return;
@@ -3127,13 +3214,14 @@ document.body.addEventListener('change', e => {
   }, { passive: true });
   mainEl.addEventListener('touchend', e => {
     const t = e.changedTouches[0];
-    const dir = start && t && Swipe.decide(start, { x1: t.clientX, y1: t.clientY, t1: e.timeStamp }, { count: state.children.length, index: state.activeChild });
+    const rtl = document.documentElement.dir === 'rtl';   // droite-à-gauche: le geste suit le sens de lecture
+    const dir = start && t && Swipe.decide(start, { x1: t.clientX, y1: t.clientY, t1: e.timeStamp }, { count: state.children.length, index: state.activeChild }, { rtl });
     start = null;
     if (!dir) return;
     state.activeChild += dir === 'next' ? 1 : -1;
     render();
     if (mainEl.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches)
-      mainEl.animate([{ transform: `translateX(${dir === 'next' ? 40 : -40}px)`, opacity: 0.4 }, { transform: 'none', opacity: 1 }], { duration: 150, easing: 'ease-out' });
+      mainEl.animate([{ transform: `translateX(${(dir === 'next') !== rtl ? 40 : -40}px)`, opacity: 0.4 }, { transform: 'none', opacity: 1 }], { duration: 150, easing: 'ease-out' });
   }, { passive: true });
 }
 
@@ -3534,6 +3622,14 @@ registerServiceWorker();
 // Multi-client sync: pull server state + push local changes every 30 seconds
 // Only run on app page, not on login page
 // Autorefresh: une synchronisation (envoi des changements puis récupération) toutes les 10 s
+// Saisie en cours dans un formulaire: render() effacerait les champs non focalisés
+function editingForm() {
+  const formEl = e => e && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.tagName) && document.getElementById('main')?.contains(e);
+  return formEl(document.activeElement) ||
+    [...document.querySelectorAll('#main input:not([type=checkbox]):not([type=radio]), #main textarea')].some(e => e.value !== '' && e.value !== e.defaultValue);
+}
+// rendu différé par un changement de langue pendant une saisie: fait dès que la saisie se termine
+document.addEventListener('focusout', () => setTimeout(() => { if (langRenderPending && !editingForm()) render(); }));
 const SYNC_INTERVAL_MS = 10000;
 let lastSyncTime = 0;
 let syncInProgress = false;
@@ -3568,6 +3664,10 @@ setInterval(async () => {
       console.log(`[SYNC-${syncId}] PULL: Fetching latest from server`);
       const serverRes = await api('me');
       if (me && serverRes.me && 'appearance' in serverRes.me) { me.appearance = serverRes.me.appearance; syncAppearance(); }
+      if (me && serverRes.me) {   // langue changée sur un autre appareil: lang/dir/titre tout de suite, rendu hors saisie
+        if (!me.language || serverRes.me.language) me.language = serverRes.me.language;
+        if (syncLanguage()) { if (editingForm()) langRenderPending = true; else render(); }
+      }
       if (serverRes.families && serverRes.families[0]) {
         const serverFamily = serverRes.families[0];
         // Merge: keep local role/profile but merge data intelligently
@@ -3604,15 +3704,13 @@ setInterval(async () => {
           state.updatedAt = serverFamily.updatedAt;
           normalizeFamilyData(state);
           syncAppearance();   // apparence changée sur un autre appareil (même si le rendu est différé)
+          syncLanguage();
           lastSyncedSig = stateSig();
           rolloverDay(state, today());   // idempotent: la référence ci-dessus reste celle du serveur, un changement sera envoyé à la prochaine synchro
 
           // Saisie en cours dans un formulaire: ne pas redessiner (render() effacerait les champs non focalisés).
           // Les données sont déjà à jour; le prochain render (action de l'utilisateur) les affichera.
-          const formEl = e => e && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.tagName) && document.getElementById('main')?.contains(e);
-          const editing = formEl(document.activeElement) ||
-            [...document.querySelectorAll('#main input:not([type=checkbox]):not([type=radio]), #main textarea')].some(e => e.value !== '' && e.value !== e.defaultValue);
-          if (editing) {
+          if (editingForm()) {
             console.log(`[SYNC-${syncId}] Form in progress - render skipped`);
           } else {
             const savedScroll = window.scrollY;
