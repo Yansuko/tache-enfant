@@ -326,7 +326,7 @@ function applyLanguage(code, rerender = true) {
 {
   let saved = null;
   try { saved = localStorage.getItem(LANG_KEY); } catch {}
-  if (window.I18n) applyLanguage(saved && I18n.LOCALES[saved] ? saved : I18n.detect(navigator.languages || [navigator.language]), false);
+  if (window.I18n) applyLanguage(I18n.known(saved) ? saved : I18n.detect(navigator.languages || [navigator.language]), false);
 }
 
 const today = () => new Date().toLocaleDateString('fr-CA');
@@ -1576,17 +1576,33 @@ async function changeAppearance(cid, patch) {
 // Langue propre à l'appareil (celle d'avant toute connexion) mise de côté sous DEVICE_LANG_KEY: un profil sans langue
 // retrouve celle de l'appareil, jamais celle du profil précédent.
 const DEVICE_LANG_KEY = 'dk-lang-device';
+const deviceLanguage = () => {
+  let own = null;
+  try { own = localStorage.getItem(DEVICE_LANG_KEY) ?? localStorage.getItem(LANG_KEY); } catch {}
+  return I18n.known(own) ? own : I18n.detect(navigator.languages || [navigator.language]);
+};
+// Profil de la personne connectée (compte parent, ou enfant connecté par PIN): sans langue, on y enregistre une fois
+// celle de l'appareil (push et e-mails dans la bonne langue); une langue existante n'est jamais écrasée.
+const languageRegistered = new Set();
+function registerOwnLanguage() {
+  if (!token || !me) return;
+  const kid = /enfant\.local$/.test(me.email || '');
+  const own = kid ? state?.children?.find(c => c.name === me.name) : me;
+  const key = me.email + '|' + (own?.id || '');
+  if (!own || (kid && !own.id) || own.language || languageRegistered.has(key)) return;   // même une langue inconnue ici
+  languageRegistered.add(key);
+  own.language = deviceLanguage();
+  api('setLanguage', kid ? { language: own.language, childId: own.id } : { language: own.language }).catch(() => languageRegistered.delete(key));
+}
 function syncLanguage() {   // renvoie true si la langue affichée a changé (sans re-rendu)
   if (!window.I18n) return false;
   let code = activeProfile()?.language;
   try {
     if (localStorage.getItem(DEVICE_LANG_KEY) === null) localStorage.setItem(DEVICE_LANG_KEY, localStorage.getItem(LANG_KEY) || '');
-    if (!I18n.LOCALES[code]) {
-      const own = localStorage.getItem(DEVICE_LANG_KEY);
-      code = I18n.LOCALES[own] ? own : I18n.detect(navigator.languages || [navigator.language]);
-    }
-    if (localStorage.getItem(LANG_KEY) !== code) localStorage.setItem(LANG_KEY, code);
-  } catch { if (!I18n.LOCALES[code]) code = I18n.getLocale(); }
+  } catch {}
+  if (!I18n.known(code)) code = deviceLanguage();
+  try { if (localStorage.getItem(LANG_KEY) !== code) localStorage.setItem(LANG_KEY, code); } catch {}
+  registerOwnLanguage();
   if (code === I18n.getLocale()) return false;
   applyLanguage(code, false);
   return true;
@@ -1594,7 +1610,7 @@ function syncLanguage() {   // renvoie true si la langue affichée a changé (sa
 // cid: id de l'enfant réglé ('' = compte parent connecté)
 async function changeLanguage(cid, code) {
   const prof = cid ? state.children.find(c => c.id === cid) : me;
-  if (!prof || !I18n.LOCALES[code]) return;
+  if (!prof || !I18n.known(code)) return;
   prof.language = code;
   syncLanguage();   // application immédiate si c'est le profil affiché
   try { await api('setLanguage', cid ? { language: code, childId: cid } : { language: code }); }
@@ -1620,7 +1636,7 @@ function appearanceBlock(target) {   // target: enfant réglé par un parent, si
     ${own ? '' : `<div class="card-title" style="font-size:16px;overflow-wrap:anywhere">${esc(t('ui.appearance.of', { name: target.name }))}</div>`}
     <div class="field" style="margin:0"><label for="ap-lang-${esc(cid)}">${esc(t('ui.appearance.language'))}</label>
       <select class="input" id="ap-lang-${esc(cid)}" data-ap-lang="1" style="width:100%">${Object.entries(window.I18n ? I18n.LOCALES : {}).map(([code, l]) =>
-        `<option value="${esc(code)}" lang="${esc(code)}" dir="${esc(l.dir)}"${code === (I18n.LOCALES[prof?.language] ? prof.language : lang) ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}</select></div>
+        `<option value="${esc(code)}" lang="${esc(code)}" dir="${esc(l.dir)}"${code === (I18n.known(prof?.language) ? prof.language : lang) ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}</select></div>
     <div class="field" style="margin:0"><label>${esc(t('ui.appearance.mode'))}</label>
       <div class="seg ap-seg">${[['auto', 'ui.appearance.auto'], ['light', 'ui.appearance.light'], ['dark', 'ui.appearance.dark']].map(([v, k]) =>
         `<button type="button" class="seg-opt" data-action="ap-mode" data-v="${v}" ${pressed(a.mode === v)}>${esc(t(k))}</button>`).join('')}</div>
@@ -2185,7 +2201,9 @@ function setNav(html) {
   document.querySelector('.phone').classList.toggle('no-nav', html === '');
 }
 
+let langRenderPending = false;
 function render() {
+  langRenderPending = false;
   console.log('[RENDER] Called - me:', !!me, 'families:', families.length, 'state:', !!state);
   // Always normalize state before rendering to ensure all arrays are properly formatted
   if (state) normalizeFamilyData(state);
@@ -3594,6 +3612,14 @@ registerServiceWorker();
 // Multi-client sync: pull server state + push local changes every 30 seconds
 // Only run on app page, not on login page
 // Autorefresh: une synchronisation (envoi des changements puis récupération) toutes les 10 s
+// Saisie en cours dans un formulaire: render() effacerait les champs non focalisés
+function editingForm() {
+  const formEl = e => e && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.tagName) && document.getElementById('main')?.contains(e);
+  return formEl(document.activeElement) ||
+    [...document.querySelectorAll('#main input:not([type=checkbox]):not([type=radio]), #main textarea')].some(e => e.value !== '' && e.value !== e.defaultValue);
+}
+// rendu différé par un changement de langue pendant une saisie: fait dès que la saisie se termine
+document.addEventListener('focusout', () => setTimeout(() => { if (langRenderPending && !editingForm()) render(); }));
 const SYNC_INTERVAL_MS = 10000;
 let lastSyncTime = 0;
 let syncInProgress = false;
@@ -3628,7 +3654,10 @@ setInterval(async () => {
       console.log(`[SYNC-${syncId}] PULL: Fetching latest from server`);
       const serverRes = await api('me');
       if (me && serverRes.me && 'appearance' in serverRes.me) { me.appearance = serverRes.me.appearance; syncAppearance(); }
-      if (me && serverRes.me) { me.language = serverRes.me.language; if (syncLanguage()) render(); }   // langue changée sur un autre appareil
+      if (me && serverRes.me) {   // langue changée sur un autre appareil: lang/dir/titre tout de suite, rendu hors saisie
+        if (!me.language || serverRes.me.language) me.language = serverRes.me.language;
+        if (syncLanguage()) { if (editingForm()) langRenderPending = true; else render(); }
+      }
       if (serverRes.families && serverRes.families[0]) {
         const serverFamily = serverRes.families[0];
         // Merge: keep local role/profile but merge data intelligently
@@ -3671,10 +3700,7 @@ setInterval(async () => {
 
           // Saisie en cours dans un formulaire: ne pas redessiner (render() effacerait les champs non focalisés).
           // Les données sont déjà à jour; le prochain render (action de l'utilisateur) les affichera.
-          const formEl = e => e && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.tagName) && document.getElementById('main')?.contains(e);
-          const editing = formEl(document.activeElement) ||
-            [...document.querySelectorAll('#main input:not([type=checkbox]):not([type=radio]), #main textarea')].some(e => e.value !== '' && e.value !== e.defaultValue);
-          if (editing) {
+          if (editingForm()) {
             console.log(`[SYNC-${syncId}] Form in progress - render skipped`);
           } else {
             const savedScroll = window.scrollY;

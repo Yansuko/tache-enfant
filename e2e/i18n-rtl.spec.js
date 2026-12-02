@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { test, expect, settle, newFamily, instrument, tab } from './helpers.js';
+import { test, expect, settle, newFamily, instrument, tab, api } from './helpers.js';
 
 // Tâche 5 i18n: support droite-à-gauche. Une fausse langue `ar-test` (dir rtl) est ajoutée au registre AVANT le
 // chargement de l'app (comme le ferait une vraie langue: entrée LOCALES + I18n.register), le reste retombe en fr.
@@ -73,6 +73,8 @@ test('ar-test: mise en page inversée (topbar, navigation, tableaux), aucun styl
   const f = await newFamily(request, fam => {
     fam.children[0].tasks = [{ id: 't1', icon: '⭐', name: 'Lit', xp: 10, gold: 5, frequency: 'daily', done: true, completedAt: Date.now() }];
   });
+  // profil en ar-test: la connexion de référence (fr) n'y enregistre pas sa langue (un profil gagne sur l'appareil)
+  expect((await api(request, 'setLanguage', { language: 'ar-test' }, f.token)).status).toBe(200);
   const L = await (async () => {   // référence ltr (fr) pour comparer les positions
     const ctx = await browser.newContext({ baseURL: 'http://localhost:3100', locale: 'fr-FR', viewport: { width: 375, height: 812 } });
     const page = await ctx.newPage();

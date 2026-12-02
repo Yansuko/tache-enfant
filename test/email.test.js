@@ -23,6 +23,16 @@ describe('makeBrevoSender', () => {
     expect(b.to).toEqual([{ email: 'p@x.com' }]);
   });
 
+  it('htmlContent: valeurs saisies échappées (pas de HTML actif), sauts de ligne en <br>, sujet en texte simple', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue({ ok: true, status: 201, text: async () => '' });
+    const evil = '<a href="https://evil">x</a>';
+    await makeBrevoSender({ apiKey: 'k', from: 'me@x.com', fetchImpl })({ to: 'p@x.com', subject: `Invitation « ${evil} »`, body: `Tom & Jo's « ${evil} »\nligne 2` });
+    const b = JSON.parse(fetchImpl.mock.calls[0][1].body);
+    expect(b.htmlContent).toBe('<p>Tom &amp; Jo&#39;s « &lt;a href=&quot;https://evil&quot;&gt;x&lt;/a&gt; »<br>ligne 2</p>');
+    expect(b.htmlContent).not.toMatch(/<a /);
+    expect(b.subject).toBe(`Invitation « ${evil} »`);
+  });
+
   it('logs and returns the Brevo body on error', async () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const fetchImpl = async () => ({ ok: false, status: 401, text: async () => '{"message":"Key not found"}' });

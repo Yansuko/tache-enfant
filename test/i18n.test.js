@@ -34,6 +34,14 @@ describe('registre', () => {
     I.setLocale('xx');
     expect(I.getLocale()).toBe('en');
   });
+  it('noms hérités d\'Object (constructor, __proto__, toString) refusés comme langues', () => {
+    for (const code of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+      expect(I.setLocale(code), code).toBe('fr');
+      expect(I.dirOf(code)).toBe('ltr');
+      expect(I.t('ui.common.cancel', null, code)).toBe('Annuler');
+      expect(I.fmtNumber(1.5, undefined, code)).toBe('1,5');
+    }
+  });
   it('dirOf', () => {
     expect(I.dirOf('fr')).toBe('ltr');
     expect(I.dirOf('ar')).toBe('rtl');

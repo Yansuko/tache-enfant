@@ -421,7 +421,7 @@ async function stateFor(store, email) {
 
 /* ── actions ── */
 
-async function signup(store, secret, b, lang) {
+async function signup(store, secret, b, lang, asked) {
   const email = String(b.email || '').toLowerCase(), password = b.password, name = (b.name || '').trim(), familyName = (b.familyName || '').trim();
   if (!email || !password || !name || !familyName) return err(400, 'api.signup.fieldsRequired');
   if (!EMAIL_RE.test(email)) return err(400, 'api.email.invalid');
@@ -452,7 +452,8 @@ async function signup(store, secret, b, lang) {
     updatedAt: Date.now()
   });
   await updateFamilyNameIndex(store, fam.name, fam.id);
-  await store.set('account:' + email, { email, name, ...hashPassword(password), familyIds: [fam.id, ...pending] });
+  // langue du profil: celle de l'interface d'inscription (X-Lang) si elle est au registre, sinon aucune (repli fr)
+  await store.set('account:' + email, { email, name, ...hashPassword(password), familyIds: [fam.id, ...pending], ...(I18n.known(asked) ? { language: asked } : {}) });
   if (pending.length) await store.del('invite:' + email);
 
   // Log activity
@@ -743,6 +744,8 @@ async function saveFamily(store, email, b) {
 
   // ponytail: task completion merge — preserve server's done=true state if incoming is stale (done=false or no completedAt).
   // This prevents devices with stale cached data from undoing validated tasks.
+  // enfant ajouté par un parent: il prend la langue de son créateur (notifications/e-mails dans la bonne langue)
+  const creatorLang = isParent ? (await store.get('account:' + email))?.language : undefined;
   const mergedChildren = (inc.children || []).map(incChild => {
     // Find matching server child by ID or name
     const serverChild = cur.children?.find(sc =>
@@ -763,7 +766,9 @@ async function saveFamily(store, email, b) {
     // apparence: écrite seulement par setAppearance (une copie périmée ou forgée ne l'écrase pas)
     if (serverChild?.appearance) incChild.appearance = serverChild.appearance; else delete incChild.appearance;
     // langue: écrite seulement par setLanguage (même règle)
-    if (serverChild?.language) incChild.language = serverChild.language; else delete incChild.language;
+    if (serverChild?.language) incChild.language = serverChild.language;
+    else if (!serverChild && I18n.known(creatorLang)) incChild.language = creatorLang;
+    else delete incChild.language;
 
     if (!serverChild || !serverChild.tasks || !incChild.tasks) {
       return incChild; // No merge needed, return incoming as-is
@@ -2046,11 +2051,11 @@ async function getSanctionStats(store, email, b) {
 // point d'entrée: les erreurs (clés api.*) sont traduites ici, dans la langue de la requête (X-Lang, repli fr).
 export async function handleApi({ action, token, body = {}, lang }, store) {
   const L = langOf(lang);
-  const r = await route({ action, token, body, lang: L }, store);
+  const r = await route({ action, token, body, lang: L, asked: lang }, store);   // asked: X-Lang tel quel
   if (r?.tr) { r.body.error = I18n.t(r.body.code, r.tr, L); delete r.tr; }
   return r;
 }
-async function route({ action, token, body, lang }, store) {
+async function route({ action, token, body, lang, asked }, store) {
   await ensureSeed(store);   // démo partagée créée au premier appel, quel qu'il soit: toujours en français (déterministe)
   const secret = await getSecret(store);
   let email = null;
@@ -2064,7 +2069,7 @@ async function route({ action, token, body, lang }, store) {
     }
   }
   switch (action) {
-    case 'signup': return signup(store, secret, body, lang);
+    case 'signup': return signup(store, secret, body, lang, asked);
     case 'login': return login(store, secret, body);
     case 'reset-password': return resetPassword(store, secret, body, lang);
     case 'unlockChildDirect': return unlockChildDirect(store, body, secret);

@@ -10,7 +10,8 @@ export function makeBrevoSender({ apiKey, from, name = 'DailyKids', fetchImpl = 
           sender: { name, email: from },
           to: [{ email: to }],
           subject,
-          htmlContent: `<p>${String(body).replace(/\n/g, '<br>')}</p>`
+          // valeurs saisies (noms de famille, d'enfant, de quête…) échappées avant les <br>
+          htmlContent: `<p>${String(body).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]).replace(/\n/g, '<br>')}</p>`
         })
       });
       const detail = await res.text().catch(() => '');

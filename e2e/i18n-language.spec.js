@@ -138,7 +138,7 @@ test('parent: règle la langue d\'un enfant sans changer la sienne; l\'enfant la
   await expect(langSelect(box)).toHaveValue('en');
   expect((await html(page)).lang).toBe('fr');                              // le parent garde la sienne
   expect(await kid(request, f, 'Lucas')).toBe('en');
-  expect(await account(request, f)).toBeUndefined();
+  expect(await account(request, f)).toBe('fr');                            // enregistrée à la connexion (langue de l'appareil)
   await page.getByRole('button', { name: 'Enregistrer les enfants' }).click();
   await settle(page);
   expect(await kid(request, f, 'Lucas')).toBe('en');
@@ -149,3 +149,65 @@ test('parent: règle la langue d\'un enfant sans changer la sienne; l\'enfant la
   expect(await stored(C.page)).toBe('en');
   await C.ctx.close();
 });
+
+test('inscription en anglais (en-GB): la langue est enregistrée sur le compte', async ({ browser, request }) => {
+  const C = await mk(browser, { locale: 'en-GB' });
+  await instrument(C.page);
+  await C.page.goto('/');
+  await C.page.getByRole('button', { name: 'Create a new account' }).click();
+  const email = `lang-${Date.now()}@test.com`;
+  await C.page.locator('#au-name').fill('Dad');
+  await C.page.locator('#au-email').fill(email);
+  await C.page.locator('#au-pass').fill('test123');
+  await C.page.locator('#au-fam').fill(`Smiths${Date.now() % 100000}`);
+  await C.page.getByRole('button', { name: 'Create my account' }).click();
+  await expect(C.page.locator('.topbar')).toContainText('Smiths');
+  await settle(C.page);
+  const token = (await api(request, 'login', { email, password: 'test123' })).body.token;
+  expect((await api(request, 'me', {}, token)).body.me.language).toBe('en');
+  await C.ctx.close();
+});
+
+test('compte existant sans langue: celle de l\'appareil est enregistrée à la connexion, une seule fois, sans écraser', async ({ browser, request }) => {
+  const f = await newFamily(request);
+  expect(await account(request, f)).toBeUndefined();
+  const C = await mk(browser, { locale: 'en-GB' });
+  const calls = [];
+  C.page.on('request', r => { if (r.url().endsWith('/api') && r.postDataJSON()?.action === 'setLanguage') calls.push(r.postDataJSON()); });
+  await instrument(C.page);
+  await C.page.goto('/');
+  await C.page.locator('#au-email').fill(f.email);
+  await C.page.locator('#au-pass').fill(f.password);
+  await C.page.getByRole('button', { name: 'Log in' }).click();
+  await settle(C.page);
+  await syncCycle(C.page);
+  await expect.poll(() => account(request, f)).toBe('en');
+  expect(calls).toEqual([{ action: 'setLanguage', language: 'en' }]);
+  // langue existante: jamais écrasée par celle d'un autre appareil
+  const D = await mk(browser, { locale: 'fr-FR' });
+  await parentLogin(D.page, f);
+  await syncCycle(D.page);
+  expect(await account(request, f)).toBe('en');
+  expect((await html(D.page)).lang).toBe('en');
+  await C.ctx.close(); await D.ctx.close();
+});
+
+test('langue changée sur un autre appareil pendant une saisie: saisie conservée, lang/dir appliqués, rendu à la fin de la saisie', async ({ page, browser, request }) => {
+  const f = await newFamily(request);
+  await parentLogin(page, f);
+  const B = await mk(browser);
+  await parentLogin(B.page, f);
+  await tab(B.page, 'Quêtes');
+  await B.page.locator('#new-task-name').fill('Laver le chien');   // saisie en cours (champ focalisé)
+  expect((await api(request, 'setLanguage', { language: 'en' }, f.token)).status).toBe(200);
+  await syncCycle(B.page);
+  expect((await html(B.page)).lang).toBe('en');
+  await expect(B.page.locator('#new-task-name')).toHaveValue('Laver le chien');
+  await expect(B.page.locator('#new-task-name')).toBeFocused();
+  await expect(B.page.locator('nav')).toContainText('Quêtes');               // rendu différé
+  await B.page.locator('#new-task-name').fill('');
+  await B.page.locator('#new-task-name').blur();                             // fin de la saisie
+  await expect(B.page.locator('nav')).toContainText('Quests');
+  await B.ctx.close();
+});
+

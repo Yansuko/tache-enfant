@@ -260,3 +260,45 @@ describe('contenus par défaut dans la langue du créateur', () => {
     expect(r.body.family.rewards[0].name).toBe('Screen time +30min');
   });
 });
+
+describe('langue enregistrée par défaut (revue I1)', () => {
+  const mk = async (lang, n) => {
+    const email = `deflang${n}${Date.now()}@x.com`, familyName = `Def${n}${Date.now() % 100000}`;
+    const r = await apiL(lang, 'signup', { email, password: 'test123', name: 'Mum', familyName });
+    expect(r.status).toBe(200);
+    return { email, familyName, token: r.body.token, family: r.body.families[0] };
+  };
+  it('inscription: langue de la requête si elle est au registre (X-Lang en / en-GB inconnue / absente)', async () => {
+    const meOf = async p => (await api('me', {}, p.token)).body.me.language;
+    expect(await meOf(await mk('en', 1))).toBe('en');
+    expect(await meOf(await mk('fr', 2))).toBe('fr');
+    expect(await meOf(await mk('de', 3))).toBeUndefined();
+    expect(await meOf(await mk(null, 4))).toBeUndefined();
+  });
+  it('famille anglophone sans setLanguage: enfant ajouté par le parent dans sa langue, push et e-mail parent en anglais', async () => {
+    const A = await mk('en', 5);
+    const fam = structuredClone(A.family);
+    fam.emailNotifications = true;
+    fam.children = [{ id: 'c-amy', name: 'Amy', xp: 0, gold: 0, pin: '1234', tasks: [task('t1', 'Make the bed')], grades: [], sanctions: [] }];
+    expect((await api('saveFamily', { family: fam }, A.token)).status).toBe(200);
+    const base = (await api('me', {}, A.token)).body.families[0];
+    expect(base.children[0].language).toBe('en');
+    const childToken = (await api('unlockChildDirect', { familyName: A.familyName, childName: 'Amy', pin: '1234' })).body.token;
+    const subA = sub('defA');
+    expect((await api('subscribePush', { familyId: fam.id, subscription: subA }, A.token)).status).toBe(200);
+    await wait(); sent.length = 0; emails.length = 0;
+    const f = structuredClone(base);
+    f.taskRequests = [{ id: 'tr1', child: 'Amy', taskIndex: 0, taskName: 'Make the bed', xp: 10, gold: 5, status: 'pending', submittedAt: Date.now() }];
+    expect((await api('saveFamily', { family: f }, childToken)).status).toBe(200);
+    await wait();
+    expect(sent.filter(n => n.endpoint === subA.endpoint).map(n => n.title)).toEqual(["⏳ Amy finished 'Make the bed'"]);
+    expect(emails.find(m => m.to === A.email)).toMatchObject({ subject: "⏳ Amy finished 'Make the bed'" });
+  });
+  it('enfant ajouté par un parent sans langue: aucune langue; langue forgée sur un nouvel enfant ignorée', async () => {
+    const P = await mk(null, 6);
+    const fam = structuredClone(P.family);
+    fam.children = [{ id: 'c-x', name: 'Xavier', xp: 0, gold: 0, tasks: [], grades: [], sanctions: [], language: 'de' }];
+    expect((await api('saveFamily', { family: fam }, P.token)).status).toBe(200);
+    expect((await api('me', {}, P.token)).body.families[0].children[0].language).toBeUndefined();
+  });
+});

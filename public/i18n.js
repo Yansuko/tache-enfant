@@ -12,13 +12,14 @@
   const warned = new Set();
   let current = DEFAULT;
 
-  const intlOf = code => (LOCALES[code] || LOCALES[DEFAULT]).intl;
-  const pick = lang => (lang && LOCALES[lang] ? lang : current);
+  const known = code => typeof code === 'string' && Object.hasOwn(LOCALES, code);   // pas constructor, __proto__…
+  const intlOf = code => (known(code) ? LOCALES[code] : LOCALES[DEFAULT]).intl;
+  const pick = lang => (known(lang) ? lang : current);
   const register = (code, dict) => { dicts[code] = Object.assign(dicts[code] || {}, dict); };
   const dict = code => dicts[code] || {};
-  const setLocale = code => { if (LOCALES[code]) current = code; return current; };
+  const setLocale = code => { if (known(code)) current = code; return current; };
   const getLocale = () => current;
-  const dirOf = code => (LOCALES[code] && LOCALES[code].dir) || 'ltr';
+  const dirOf = code => (known(code) && LOCALES[code].dir) || 'ltr';
   const categories = code => new Intl.PluralRules(intlOf(code)).resolvedOptions().pluralCategories;
 
   function lookup(code, key, params) {
@@ -90,5 +91,5 @@
     return errors;
   }
 
-  g.I18n = { LOCALES, register, dict, t, setLocale, getLocale, dirOf, detect, fmtDate, fmtTime, fmtNumber, fmtList, checkParity };
+  g.I18n = { LOCALES, known, register, dict, t, setLocale, getLocale, dirOf, detect, fmtDate, fmtTime, fmtNumber, fmtList, checkParity };
 })(globalThis);
