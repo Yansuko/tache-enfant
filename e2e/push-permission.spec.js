@@ -1,4 +1,4 @@
-import { test, expect, newFamily, api, parentLogin, childLogin, tab, settle } from './helpers.js';
+import { test, expect, settings, newFamily, api, parentLogin, childLogin, tab, settle, addQuestForm } from './helpers.js';
 
 test.beforeEach(async ({ page }) => { await page.clock.install(); });
 
@@ -37,7 +37,7 @@ test('parent: aucune demande automatique; un clic sur le bouton demande l\'autor
   expect((await d.push()).permissionCalls).toEqual([]);                    // rien sans geste (sinon iPhone l'ignore)
   expect(d.subscribed).toEqual([]);
 
-  await tab(d.page, 'Famille');
+  await settings(d.page, 'Notifications');
   await expect(enableButton(d.page)).toBeVisible();
   await enableButton(d.page).click();
   await settle(d.page);
@@ -137,7 +137,7 @@ test('l\'abonnement échoue sur l\'appareil: la raison est affichée, le bouton 
 test('une sauvegarde refusée par le serveur: le message de synchronisation donne la cause', async ({ page, request }) => {
   const f = await newFamily(request);
   await parentLogin(page, f);
-  await tab(page, 'Quêtes');
+  await addQuestForm(page);
   await page.route('**/api', async route => {
     if ((route.request().postData() || '').includes('"action":"saveFamily"')) return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'Erreur serveur : disque plein' }) });
     return route.continue();
@@ -152,7 +152,7 @@ test('une sauvegarde refusée par le serveur: le message de synchronisation donn
 test('coupure réseau passagère pendant une sauvegarde (iOS en arrière-plan): réessayée sans alerter', async ({ page, request }) => {
   const f = await newFamily(request);
   await parentLogin(page, f);
-  await tab(page, 'Quêtes');
+  await addQuestForm(page);
   let cut = 0;
   await page.route('**/api', async route => {
     if ((route.request().postData() || '').includes('"action":"saveFamily"') && cut++ === 0) return route.abort('failed');

@@ -1,10 +1,10 @@
 import fs from 'node:fs';
-import { test, expect, newFamily, parentLogin, childLogin, tab, settle, instrument, task, api, DAY } from './helpers.js';
+import { test, expect, settings, newFamily, parentLogin, childLogin, tab, questTab, unfoldQuests, settle, instrument, task, api, DAY } from './helpers.js';
 import { contrastAudit as audit } from './audits.js';
 
 // Tâche 4 V2: tous les écrans, en clair et en sombre à 375 px. Pour chaque texte visible: contraste WCAG ≥ 4,5:1
 // (3:1 si ≥ 24 px, ou ≥ 18,66 px en gras; 3:1 aussi pour un symbole sans lettre ni chiffre: ✕ ✎ ✓ ←)
-// contre son fond effectif. Une capture par écran et thème dans docs/v2-screenshots/<ecran>-<clair|sombre>.png.
+// contre son fond effectif. Une capture par écran et thème dans docs/ux-screenshots/fr-<ecran>-<clair|sombre>.png (ignorées par git).
 //
 // Fond effectif (calcul prudent = pire cas):
 // - fond de page: chaque arrêt opaque du dégradé de body::before, seul et sous chaque tache translucide;
@@ -16,7 +16,7 @@ import { contrastAudit as audit } from './audits.js';
 // au-dessus d'un contenu qui n'est pas son ancêtre (barre haute collante, bulle fixe) ne sont pas modélisés.
 // Exclusions: emoji en couleur (leur `color` ne change rien au rendu), info-bulles SVG <title>, <option> d'une liste
 // fermée (le texte affiché est celui de la <select>, vérifié comme champ), fenêtres natives confirm()/prompt() (non stylables).
-const OUT = 'docs/v2-screenshots';
+const OUT = 'docs/ux-screenshots';
 const MODES = { clair: 'light', sombre: 'dark' };
 
 const T0 = Date.now();
@@ -28,6 +28,10 @@ const fixture = fam => {
     task('Lire 20 minutes', 15, 5, { done: true }),
     task('Mettre la table', 5, 2, { done: true, completedAt: T0 - DAY }),
     task('Piscine', 20, 10, { frequency: 'weekly' }),
+    task('Ranger le cartable', 5, 2, { frequency: 'weekly' }),
+    task('Faire un gâteau', 10, 5, { frequency: 'monthly' }),
+    task('Ranger le garage', 30, 15, { frequency: 'unique' }),
+    task('Arroser les plantes', 5, 1),
   ];
   emma.sanctions = [{ motif: 'Gros mot', gold: 5, date: T0 - DAY }];
   lucas.tasks = [task('Brosser les dents', 5, 1, { done: true, completedAt: T0 - 2 * DAY })];
@@ -84,7 +88,7 @@ for (const [label, scheme] of Object.entries(MODES)) {
       bad.push(...await audit(p, screen, only));
       if (at) await p.locator(at).first().evaluate(el => { el.scrollIntoView({ block: 'start' }); scrollBy(0, -90); });
       else await p.evaluate(() => scrollTo(0, 0));
-      await p.screenshot({ path: `${OUT}/${screen}-${label}.png` });
+      await p.screenshot({ path: `${OUT}/fr-${screen}-${label}.png` });
     };
 
     // connexion / inscription / mot de passe oublié / connexion enfant
@@ -108,24 +112,49 @@ for (const [label, scheme] of Object.entries(MODES)) {
     // parent: tous les onglets, formulaires et éditeurs ouverts
     await parentLogin(page, f);
     await tab(page, 'Quêtes');
+    await check(page, 'parent-quetes-replie', { at: '#quest-groups' });          // « Terminées » repliée (défaut parent)
+    await unfoldQuests(page);                                   // sections repliées (« Terminées ») dépliées
     await check(page, 'parent-quetes');
+    await page.locator('#quest-search').fill('ranger');         // recherche active (dès 8 quêtes)
+    await check(page, 'parent-quetes-recherche', { at: '.quest-search' });
+    await page.locator('#quest-search').fill('zzz');
+    await check(page, 'parent-quetes-recherche-vide', { at: '.quest-search' });
+    await page.locator('[data-action="quest-search-clear"]').click();
+    await page.locator('[data-action="quest-add-toggle"]').click();
+    await check(page, 'parent-quetes-ajout', { at: '#quest-add-form' });
+    await questTab(page, 'Rappels');
     await check(page, 'parent-quetes-rappel', { at: '#rem-time' });
+    await questTab(page, 'Événements');
     await page.locator('[data-action="edit-event"]').first().click();
     await check(page, 'parent-quetes-evenement', { at: '#ev-name' });
+    await questTab(page, 'Modèles');
     await check(page, 'parent-quetes-modeles', { at: '#qd-name' });
-    await tab(page, 'Notes');
+    await page.locator('.quest-tab:not([aria-selected="true"])').first().hover();
+    bad.push(...(await audit(page, 'survol onglet de section', '.quest-tab:hover')));
+    await questTab(page, 'Quêtes');
+    // « À valider »: toutes les demandes (correction de note en erreur, propositions)
+    await tab(page, 'À valider');
     await page.locator('#grade-note-p1').fill('abc');
     await page.locator('[data-action="approve-grade"]').click();
     await settle(page);
+    await check(page, 'parent-a-valider');
+    await check(page, 'parent-a-valider-propositions', { at: '.quest-xp-0' });
+    await page.locator('.inbox-chip', { hasText: 'Lucas' }).click();      // filtre enfant: rien pour Lucas (état vide)
+    await check(page, 'parent-a-valider-filtre');
+    await page.locator('.inbox-chip', { hasText: 'Emma' }).click();
+    await check(page, 'parent-a-valider-emma');
+    await page.locator('.inbox-chip').first().click();
+    // historique des notes: Statistiques > Notes
+    await tab(page, 'Statistiques');
     await page.locator('.grade-approved [data-action="edit-grade"]').first().click();
     await page.locator('details.grade-refused').evaluate(d => { d.open = true; });
-    await check(page, 'parent-notes');
+    await check(page, 'parent-notes', { at: '#grade-history' });
     await check(page, 'parent-notes-editeur', { at: '.grade-approved .input' });
     await tab(page, 'Boutique');
     await check(page, 'parent-boutique');
     await page.locator('.reward-row details').evaluateAll(ds => ds.forEach(d => { d.open = true; }));
-    await check(page, 'parent-boutique-propositions', { at: '.quest-xp-0' });
     await check(page, 'parent-boutique-articles', { at: '#new-reward-name' });
+    await check(page, 'parent-boutique-historique', { at: '.purchase-history' });
     await tab(page, 'Statistiques');
     await expect(page.locator('#chart-tasks-per-day svg')).toBeVisible();
     await check(page, 'parent-statistiques');
@@ -136,16 +165,19 @@ for (const [label, scheme] of Object.entries(MODES)) {
       await expect(page.locator('#xs-stats .xs-boxes')).toBeVisible();
       await check(page, `parent-statistiques-${name}`, { at: '#xs-stats' });
     }
-    await tab(page, 'Enfants');
+    await settings(page, 'Enfants');
     await page.locator('[data-action="ap-child"]').first().click();
     await check(page, 'parent-enfants');
-    await tab(page, 'Famille');
-    await check(page, 'parent-famille');
-    await check(page, 'parent-famille-apparence', { at: '#ap-self' });
-    await check(page, 'parent-famille-securite', { at: '#change-password-new' });
+    await settings(page);
+    await check(page, 'parent-reglages');
+    for (const [r, at] of [['Apparence', '#ap-self'], ['Notifications'], ['Compte', '#change-password-new'], ['Famille', '#invite-email'], ['Barème', '[data-action="reset-scale"]']]) {
+      await settings(page, r);
+      await check(page, `parent-reglages-${r}`, at ? { at } : undefined);
+    }
 
     // états survolés (boutons, pastilles, onglets) et fenêtres (message bref, échec de synchro, montée de niveau)
     for (const sel of ['.btn-primary', '.btn-secondary', '.btn-ghost', '.ap-swatch', '.ap-seg .seg-opt', '#role-seg .seg-opt', 'nav button']) {
+      if (sel === '.ap-swatch') await settings(page, 'Apparence');   // pastilles et modes: rubrique Apparence
       await settle(page);
       await page.locator(`${sel}:visible`).first().hover();   // défile jusqu'à l'élément; relocalisé si un rendu le remplace
       bad.push(...(await audit(page, `survol ${sel}`, `${sel}:hover`)));
@@ -168,6 +200,8 @@ for (const [label, scheme] of Object.entries(MODES)) {
     const p2 = await pctx.newPage();
     await still(p2);
     await parentLogin(p2, g);
+    await tab(p2, 'À valider');                                  // rien à valider: état vide
+    await check(p2, 'parent-a-valider-vide');
     await p2.locator('#role-seg label', { hasText: 'Enfant' }).click();
     await p2.getByRole('button', { name: /Créer mon code/ }).click();
     await expect(p2.locator('#pin-input-2')).toBeVisible();
@@ -180,8 +214,12 @@ for (const [label, scheme] of Object.entries(MODES)) {
     await still(kid);
     await childLogin(kid, f);
     await kid.locator('[data-action="ap-toggle"]').click();
+    await unfoldQuests(kid);
     await check(kid, 'enfant-quetes');
+    await check(kid, 'enfant-quetes-sections', { at: '.quest-group' });
     await check(kid, 'enfant-apparence', { at: '#ap-self' });
+    await kid.locator('[data-action="toggle-task"]').first().click();      // quête cochée: confirmation et « Terminées »
+    await check(kid, 'enfant-quete-cochee', { at: '.quest-group[data-freq="done"]' });
     await tab(kid, 'Notes');
     await kid.locator('#grade-subject').fill('Sciences');
     await kid.locator('#grade-value').fill('abc');

@@ -393,3 +393,31 @@ button.tag { font: inherit; }
 }
 /* ── Quick Stats (carte enfant) ── */
 .qs { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; background: var(--tint-neutral); border-radius: 10px; font-size: 13px; overflow-wrap: anywhere; }
+
+/* — Quêtes: onglets de sections, groupes repliables par fréquence — */
+.quest-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.quest-tab {
+  flex: 1 1 auto; min-height: 40px; padding: 6px 8px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--color-divider); background: none; color: var(--color-text); font: inherit; font-size: 13px;
+}
+.quest-tab[aria-selected="true"] { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-on-accent); }
+.quest-tab:focus-visible, .quest-group-head:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.quest-group-title { margin: 0; font: inherit; }
+.quest-group-head {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: 100%; min-height: 44px; padding: 8px 4px;
+  border: 0; background: none; color: var(--color-text); font: inherit; text-align: start; cursor: pointer;
+}
+.quest-group-head .chev { display: inline-block; transition: transform .15s; color: var(--color-text-muted); }
+.quest-group-head[aria-expanded="true"] .chev { transform: rotate(90deg); }
+[dir=rtl] .quest-group-head[aria-expanded="false"] .chev { transform: scaleX(-1); }
+.quest-group-name { font-family: var(--font-heading); font-size: 16px; }
+.quest-group-meta { margin-inline-start: auto; font-size: 13px; color: var(--color-text-muted); }
+.quest-group-bar { flex-basis: 100%; height: 4px; border-radius: 999px; background: var(--tint-neutral); overflow: hidden; }
+.quest-group-bar > span { display: block; height: 100%; background: var(--color-accent-2-600); border-radius: 999px; }
+.quest-group-body[hidden], #quest-add-form[hidden], .quest-search [hidden] { display: none; }
+/* quête cochée par l'enfant: repère bref sur « Terminées » (où elle est allée) */
+@keyframes quest-just-done { from { box-shadow: 0 0 0 3px var(--color-accent); } to { box-shadow: 0 0 0 3px transparent; } }
+.quest-group.quest-just-done { border-radius: var(--radius-md); animation: quest-just-done 1.6s ease-out; }
+@media (prefers-reduced-motion: reduce) { .quest-group.quest-just-done { animation: none; } }
+/* recherche de quêtes: la croix native du champ doublait le bouton ✕ de l'app */
+#quest-search::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }

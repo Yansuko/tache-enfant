@@ -1,4 +1,4 @@
-import { test, expect, newFamily, me, emma, api, parentLogin, childLogin, tab, syncCycle, settle, task, taskCard } from './helpers.js';
+import { test, expect, newFamily, me, emma, api, parentLogin, childLogin, tab, questTab, syncCycle, settle, task, taskCard } from './helpers.js';
 
 const BASE = 'http://localhost:3100';
 const mkPage = async (browser) => { const ctx = await browser.newContext({ baseURL: BASE }); const page = await ctx.newPage(); await page.clock.install(); return { ctx, page }; };
@@ -13,7 +13,7 @@ const lucas = fam => fam.children.find(c => c.name === 'Lucas');
 test('le parent crée un événement XP ×2 pour Emma: bandeau chez Emma seulement, puis suppression', async ({ browser, page, request }) => {
   const f = await newFamily(request);
   await parentLogin(page, f);
-  await tab(page, 'Quêtes');
+  await questTab(page, 'Événements');
   await page.locator('#ev-name').fill('Week-end');
   await page.locator('#ev-start').fill(parisDay(Date.now() - DAY));
   await page.locator('#ev-end').fill(parisDay(Date.now() + DAY));
@@ -43,7 +43,7 @@ test('le parent crée un événement XP ×2 pour Emma: bandeau chez Emma seuleme
 test('le parent modifie un événement', async ({ page, request }) => {
   const f = await newFamily(request, fam => { fam.events = [ev()]; });
   await parentLogin(page, f);
-  await tab(page, 'Quêtes');
+  await questTab(page, 'Événements');
   await page.locator('.event-row [data-action="edit-event"]').click();
   await expect(page.locator('#ev-name')).toHaveValue('Week-end');
   await page.locator('#ev-name').fill('Vacances');
@@ -67,10 +67,11 @@ test('Emma coche une quête de 10 XP, le parent approuve: +20 XP, stable après 
   await settle(C.page);
 
   await parentLogin(page, f);
-  await tab(page, 'Quêtes');
-  await page.getByRole('button', { name: 'Valider' }).click(); await settle(page);
-  await page.locator('.seg-opt', { hasText: 'Lucas' }).click(); await settle(page);
-  await page.getByRole('button', { name: 'Valider' }).click(); await settle(page);
+  await tab(page, 'À valider');
+  await page.locator('.inbox-chip', { hasText: 'Emma' }).click(); await settle(page);    // filtre « À valider » par enfant
+  await page.getByRole('button', { name: 'Valider', exact: true }).click(); await settle(page);
+  await page.locator('.inbox-chip', { hasText: 'Lucas' }).click(); await settle(page);
+  await page.getByRole('button', { name: 'Valider', exact: true }).click(); await settle(page);
   let fam = await me(request, f);
   expect([emma(fam).xp, emma(fam).gold]).toEqual([20, 105]);
   expect(emma(fam).tasks[0]).toMatchObject({ done: true, xpEarned: 20, goldEarned: 5 });
@@ -94,8 +95,8 @@ test('événement terminé: gain normal, pas de bandeau', async ({ page, request
     fam.taskRequests = [pending('Emma', 'Faire son lit', 10, 5)];
   });
   await parentLogin(page, f);
-  await tab(page, 'Quêtes');
-  await page.getByRole('button', { name: 'Valider' }).click();
+  await tab(page, 'À valider');
+  await page.getByRole('button', { name: 'Valider', exact: true }).click();
   await settle(page);
   const e = emma(await me(request, f));
   expect([e.xp, e.gold]).toEqual([10, 105]);
@@ -114,8 +115,8 @@ test('bonus du jour multiplié (XP ×2, Or ×2)', async ({ browser, page, reques
   await C.page.setViewportSize({ width: 375, height: 812 });
   await C.page.screenshot({ path: 'test-results/events-child-375.png' });
   await parentLogin(page, f);
-  await tab(page, 'Quêtes');
-  await page.getByRole('button', { name: 'Valider' }).click();
+  await tab(page, 'À valider');
+  await page.getByRole('button', { name: 'Valider', exact: true }).click();
   await settle(page);
   const e = emma(await me(request, f));
   expect([e.xp, e.gold]).toEqual([20 + 60, 100 + 10 + 30]);
@@ -126,7 +127,7 @@ test('écran parent Événements lisible à 375 px', async ({ page, request }) =
   await page.setViewportSize({ width: 375, height: 812 });
   const f = await newFamily(request, fam => { fam.events = [ev({ name: 'Un très long nom d\'événement pour tester' })]; });
   await parentLogin(page, f);
-  await tab(page, 'Quêtes');
+  await questTab(page, 'Événements');
   await page.locator('.event-row').scrollIntoViewIfNeeded();
   // le bloc Événements (lignes + formulaire) tient dans la largeur (la barre de navigation du bas déborde déjà, hors sujet)
   const right = await page.evaluate(() => Math.max(...[...document.querySelectorAll('.event-row, .event-row *, #ev-name, #ev-start, #ev-end, #ev-xp, #ev-gold, [data-action="save-event"]')].map(e => e.getBoundingClientRect().right)));

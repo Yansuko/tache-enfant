@@ -16,19 +16,19 @@ test('enfant coche une quête, le parent la valide, l\'enfant voit son XP et son
 
   await parentLogin(parent, f);
   await tab(parent, 'Quêtes');
-  await tab(parent, 'Notes'); await tab(parent, 'Quêtes');
+  await tab(parent, 'À valider'); await tab(parent, 'À valider');   // la validation se fait dans « À valider »
   // tant que le parent n'a pas validé, rien n'est crédité (pas de bonus de mission pour une quête non validée)
   expect([emma(await me(request, f)).xp, emma(await me(request, f)).gold]).toEqual([0, 100]);
 
-  const pending = parent.locator('.card', { hasText: 'Faire son lit' }).filter({ has: parent.getByRole('button', { name: 'Valider' }) });
+  const pending = parent.locator('.card', { hasText: 'Faire son lit' }).filter({ has: parent.getByRole('button', { name: 'Valider', exact: true }) });
   await expect(pending).toHaveCount(1);
-  await pending.getByRole('button', { name: 'Valider' }).click();
+  await pending.getByRole('button', { name: 'Valider', exact: true }).click();
   await settle(parent);
 
   await syncCycle(child);
   await expect(taskCard(child, 'Faire son lit').locator('[data-action="toggle-task"]')).toHaveClass(/done/);
   // quête (+10 XP, +5 or) puis bonus de mission du jour (+30 XP, +15 or), une seule fois
-  await tab(parent, 'Notes'); await tab(parent, 'Quêtes'); await syncCycle(parent);
+  await tab(parent, 'À valider'); await tab(parent, 'Quêtes'); await syncCycle(parent);
   const server = emma(await me(request, f));
   expect([server.xp, server.gold]).toEqual([40, 120]);
   await expect(child.locator('#main')).toContainText('120');
@@ -62,7 +62,7 @@ test('achat: l\'enfant demande un article, le parent approuve, l\'or est débit�
   await settle(child);
 
   await parentLogin(parent, f);
-  await tab(parent, 'Boutique');
+  await tab(parent, 'À valider');   // les demandes d'achat sont dans « À valider »
   await expect(parent.locator('#main')).toContainText('veut acheter : Jeu vidéo');
   await expect(parent.locator('[data-action="approve"]')).toHaveCount(1);
   await parent.locator('[data-action="approve"]').click();
@@ -91,7 +91,7 @@ test('notes: l\'enfant soumet une note, le parent l\'approuve avec un autre mont
   await settle(child);
 
   await parentLogin(parent, f);
-  await tab(parent, 'Notes');
+  await tab(parent, 'À valider');
   await expect(parent.locator('#main')).toContainText('Mathématiques');
   await parent.locator('input[id^="grade-gold-"]').first().fill('12');
   await parent.getByRole('button', { name: 'Approuver' }).first().click();

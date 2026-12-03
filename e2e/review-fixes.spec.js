@@ -1,4 +1,4 @@
-import { test, expect, newFamily, me, parentLogin, childLogin, tab, settle } from './helpers.js';
+import { test, expect, settings, newFamily, me, parentLogin, childLogin, tab, settle, questTab } from './helpers.js';
 
 const BASE = 'http://localhost:3100';
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
@@ -12,7 +12,7 @@ test('montants envoyés par un enfant (or, XP, prix) affichés échappés, jamai
     fam.taskRequests = [{ id: 'tr1', child: 'Emma', taskIndex: 0, taskName: 'Faire son lit', xp: XSS, gold: XSS, status: 'pending', submittedAt: Date.now() }];
   });
   await parentLogin(page, f);
-  for (const t of ['Quêtes', 'Notes', 'Boutique']) await tab(page, t);
+  for (const t of ['Quêtes', 'Boutique', 'Statistiques', 'À valider']) await tab(page, t);   // demandes affichées dans « À valider »
   await expect(page.locator('#main')).toContainText('onerror');                        // texte affiché tel quel
   const C = await browser.newContext({ baseURL: BASE }); const c = await C.newPage(); await c.clock.install();
   await childLogin(c, f);
@@ -27,7 +27,7 @@ test('événements: un 21e est refusé par l\'application avec un message (plafo
     fam.events = Array.from({ length: 20 }, (_, i) => ({ id: `ev${i}`, name: `É${i}`, start: '2030-01-01', end: '2030-01-02', xpMult: 2, goldMult: 1 }));
   });
   await parentLogin(page, f);
-  await tab(page, 'Quêtes');
+  await questTab(page, 'Événements');
   const msgs = [];
   page.on('dialog', d => { msgs.push(d.message()); d.accept(); });
   await page.locator('#ev-name').fill('Encore');
@@ -44,7 +44,7 @@ test('suppression d\'un enfant: le message annonce ses articles réservés, qui 
     fam.rewards = [{ id: 'r-velo', icon: '🚲', name: 'Vélo', cost: 50, lvl: 1, childIds: [fam.children[1].id] }, { id: 'r-pizza', icon: '🍕', name: 'Pizza', cost: 60, lvl: 1 }];
   });
   await parentLogin(page, f);
-  await tab(page, 'Enfants');
+  await settings(page, 'Enfants');
   const msgs = [];
   page.on('dialog', d => { msgs.push(d.message()); d.accept(); });
   await page.locator('[data-action="del-child"][data-i="1"]').click();
@@ -75,7 +75,7 @@ test('barre du bas à 375 px: pas de débordement, l\'onglet Famille entièremen
   const page = await ctx.newPage(); await page.clock.install();
   await parentLogin(page, f);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
-  const fam = page.locator('nav button', { hasText: 'Famille' });
+  const fam = page.locator('nav button', { hasText: 'Réglages' });
   const box = await fam.boundingBox();
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(375);

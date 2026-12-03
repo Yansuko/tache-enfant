@@ -1,4 +1,4 @@
-import { test, expect, newFamily, parentLogin, childLogin, tab, settle } from './helpers.js';
+import { test, expect, settings, newFamily, parentLogin, childLogin, tab, settle, addQuestForm } from './helpers.js';
 
 test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
 
@@ -37,10 +37,30 @@ test('parent Quêtes: swipe gauche/droite change d\'enfant, rien aux extrémité
   await expect(page.locator('#main')).toHaveCSS('touch-action', 'pan-y');
 });
 
+test('parent « À valider »: le swipe parcourt le filtre (Tous, Emma, Lucas)', async ({ page, request }) => {
+  const f = await newFamily(request, fam => {
+    fam.proposals = [{ child: 'Emma', name: 'Piscine', cost: 60, type: 'reward', status: 'pending' }, { child: 'Lucas', name: 'Cinéma', cost: 30, type: 'reward', status: 'pending' }];
+  });
+  await parentLogin(page, f);
+  await tab(page, 'À valider');
+  const kid = () => page.locator('#main input[name=inbox-child]:checked');
+  await expect(kid()).toHaveValue('');
+  await swipe(page, '#main h2', LEFT);
+  await expect(kid()).toHaveValue('Emma');
+  await expect(page.locator('#main')).not.toContainText('Cinéma');
+  await swipe(page, '#main h2', LEFT);
+  await expect(kid()).toHaveValue('Lucas');
+  await swipe(page, '#main h2', LEFT);              // déjà au dernier
+  await expect(kid()).toHaveValue('Lucas');
+  await swipe(page, '#main h2', RIGHT);
+  await swipe(page, '#main h2', RIGHT);
+  await expect(kid()).toHaveValue('');
+});
+
 test('parent: un geste vertical ou parti d\'un champ ne change pas d\'enfant', async ({ page, request }) => {
   const f = await newFamily(request);
   await parentLogin(page, f);
-  await tab(page, 'Quêtes');
+  await addQuestForm(page);
   await swipe(page, '#main h2', -30, 250);          // défilement vertical
   await expect(parentKid(page)).toHaveValue('0');
   await swipe(page, '#new-task-name', LEFT);        // geste commencé dans un champ
@@ -51,10 +71,10 @@ test('parent: un geste vertical ou parti d\'un champ ne change pas d\'enfant', a
   await expect(page.locator('#new-task-name')).toHaveValue('Brouillon');
 });
 
-test('parent: onglet sans sélecteur d\'enfant (Notes) ne réagit pas au swipe', async ({ page, request }) => {
+test('parent: onglet sans sélecteur d\'enfant (Réglages) ne réagit pas au swipe', async ({ page, request }) => {
   const f = await newFamily(request);
   await parentLogin(page, f);
-  await tab(page, 'Notes');
+  await settings(page);
   await swipe(page, '#main', LEFT);
   await tab(page, 'Quêtes');
   await expect(parentKid(page)).toHaveValue('0');

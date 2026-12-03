@@ -1,4 +1,4 @@
-import { test, expect, settle, newFamily, instrument, task, tab, api } from './helpers.js';
+import { test, expect, settings, settle, newFamily, instrument, task, tab, api } from './helpers.js';
 
 // Tâche 5 i18n: écrans parent Statistiques, Enfants et Famille en anglais (contexte `en-GB`, données anglaises):
 // aucun texte français visible (accents, mots courants), y compris aria-label/title/placeholder, options de listes,
@@ -91,7 +91,7 @@ test('en-GB: Statistiques (périodes, graphiques, tableaux, notes/récompenses/s
 test('en-GB: Enfants (cartes, stats rapides, PIN, apparence et langue, ajout) sans français, dialogues anglais', async ({ browser, request }) => {
   const f = await englishFamily(request);
   const { ctx, page, errors, dialogs } = await englishParent(browser, f);
-  await tab(page, 'Children');
+  await settings(page, 'Children');
   await expect(page.locator('#qs-0')).toContainText('Movie night');
   await noFrench(page, 'Enfants');
   await page.getByRole('button', { name: /Lucas/ }).first().click();   // apparence et langue de Lucas
@@ -117,10 +117,12 @@ test('en-GB: Famille (compte, apparence et langue, familles, adultes, appréciat
   const f = await englishFamily(request);
   expect((await api(request, 'createFamily', { name: 'Holiday home' }, f.token)).status).toBe(200);
   const { ctx, page, errors, dialogs } = await englishParent(browser, f);
-  await tab(page, 'Family');
-  await expect(page.locator('#main')).toContainText('Holiday home');
+  await settings(page);
+  await noFrench(page, 'Réglages');
+  for (const r of ['Appearance', 'Notifications', 'Account']) { await settings(page, r); await noFrench(page, `Réglages > ${r}`); }
+  await settings(page, 'Appearance');
   await expect(page.locator('#ap-self select[data-ap-lang]')).toHaveValue('en');
-  await noFrench(page, 'Famille');
+  await settings(page, 'Grading scale');
 
   // tableau d'appréciations: ligne vide puis erreur de validation
   await page.locator('[data-action="add-scale-row"]').click();
@@ -137,6 +139,9 @@ test('en-GB: Famille (compte, apparence et langue, familles, adultes, appréciat
   await settle(page);
 
   // inviter puis retirer un adulte, supprimer une famille (confirmations refusées)
+  await settings(page, 'Family');
+  await expect(page.locator('#main')).toContainText('Holiday home');
+  await noFrench(page, 'Famille');
   await page.locator('#invite-email').fill('partner@example.com');
   await page.locator('[data-action="invite-adult"]').click();
   await settle(page);
@@ -164,12 +169,15 @@ test('fr: Statistiques, Enfants et Famille inchangés (menu renommé « Apparenc
   await tab(page, 'Statistiques');
   for (const s of ['Tâches complétées', 'Graphiques', 'Tâches par jour', 'Top 5 tâches', 'Cumul XP et Or', 'Historique des tâches', 'Statistiques de Emma'])
     await expect(page.locator('#main')).toContainText(s);
-  await tab(page, 'Enfants');
+  await settings(page, 'Enfants');
   for (const s of ['Quick Stats · 30 jours', 'PIN défini', '+ Ajouter un enfant', 'Enregistrer les enfants'])
     await expect(page.locator('#main')).toContainText(s);
-  await tab(page, 'Famille');
-  for (const s of ['🎨 Apparence et langue', 'Familles que je gère', 'Appréciations', 'Sécurité', 'Changer mon mot de passe', 'Recevoir les notifications par email'])
-    await expect(page.locator('#main')).toContainText(s);
+  for (const [r, list] of [['Apparence et langue', ['🎨 Apparence et langue']], ['Famille', ['Familles que je gère']], ['Barème', ['Appréciations']],
+    ['Compte', ['Sécurité', 'Changer mon mot de passe']], ['Notifications', ['Recevoir les notifications par email']]]) {
+    await settings(page, r);
+    for (const s of list) await expect(page.locator('#main')).toContainText(s);
+  }
+  await settings(page, 'Apparence et langue');
   await expect(page.locator('#ap-self label', { hasText: 'Langue' })).toBeVisible();
   await ctx.close();
 });

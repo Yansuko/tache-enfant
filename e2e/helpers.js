@@ -83,6 +83,31 @@ export async function childLogin(page, f, name = 'Emma', pin = '1234') {
 }
 
 export const tab = async (page, name) => { await page.locator('nav button', { hasText: name }).click(); await settle(page); };
+// Quêtes (parent) puis une section: 'Quêtes', 'Modèles', 'Rappels' ou 'Événements' (mémorisée sur l'appareil)
+export const questTab = async (page, name) => {
+  await page.locator('nav button[data-tab="taches"]').click();
+  await settle(page);
+  await page.getByRole('tab', { name, exact: true }).click();
+  await settle(page);
+};
+// Quêtes > Quêtes, formulaire d'ajout déplié (« + Ajouter une quête à … »)
+export const addQuestForm = async (page, section = 'Quêtes') => {
+  await questTab(page, section);
+  const toggle = page.locator('[data-action="quest-add-toggle"]');
+  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+};
+// Quêtes > Quêtes: déplie toutes les sections repliées (dont « Terminées »)
+export const unfoldQuests = async (page) => {
+  for (const h of await page.locator('#main .quest-group-head[aria-expanded="false"]').all()) await h.click();
+};
+// Réglages (parent) puis une rubrique (libellé du bouton de la liste, ex. 'Enfants'); sans `name`: la liste des rubriques.
+export const settings = async (page, name) => {
+  await page.locator('nav button[data-tab="reglages"]').click();
+  await settle(page);
+  const back = page.locator('[data-action="settings-back"]');
+  if (await back.count()) { await back.click(); await settle(page); }
+  if (name) { await page.locator('[data-action="settings-open"]', { hasText: name }).click(); await settle(page); }
+};
 // Une synchro automatique complète (intervalle de 10 s, horloge simulée) puis attente des requêtes.
 // Deux passages: la synchro ignore un déclenchement à moins de 10 s du précédent, le second est donc toujours pris en compte.
 export const syncCycle = async (page) => {

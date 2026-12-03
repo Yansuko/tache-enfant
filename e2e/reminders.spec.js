@@ -1,4 +1,4 @@
-import { test, expect, api, settle, newFamily, me, emma, parentLogin, childLogin, tab, syncCycle, task, taskCard } from './helpers.js';
+import { test, expect, api, settle, newFamily, me, emma, parentLogin, childLogin, tab, questTab, syncCycle, task, taskCard } from './helpers.js';
 
 test.beforeEach(async ({ page }) => { await page.clock.install(); });
 
@@ -40,7 +40,7 @@ test('formulaire de rappel: la liste des quêtes suit l\'enfant choisi', async (
     fam.children.find(c => c.name === 'Lucas').tasks = [task('Nourrir le chat', 10, 5)];
   });
   await parentLogin(page, f);
-  await tab(page, 'Quêtes');
+  await questTab(page, 'Rappels');
   const opts = () => page.locator('#rem-quest option').allTextContents();
   await page.locator('#rem-child').selectOption({ label: 'Emma' });
   expect(await opts()).toEqual(['Toutes les quêtes', 'Ranger la chambre']);
@@ -57,7 +57,7 @@ test('formulaire de rappel: la liste des quêtes suit l\'enfant choisi', async (
 test('rappels: un appareil périmé ne fait pas disparaître le rappel ajouté par un autre parent', async ({ page, request }) => {
   const f = await newFamily(request);
   await parentLogin(page, f);
-  await tab(page, 'Quêtes');
+  await questTab(page, 'Rappels');
   // un autre parent ajoute un rappel pendant que cette page est ouverte
   const fam = await me(request, f);
   await api(request, 'saveFamily', { family: { ...fam, reminders: [{ id: 'rem-other', childId: emma(f.family).id, days: [2], time: '08:00', enabled: true }] } }, f.token);
@@ -87,7 +87,7 @@ test('bouton 🔔 absent côté enfant', async ({ page, request }) => {
 test('rappels planifiés: ajout, synchro, rechargement, désactivation, suppression', async ({ page, request }) => {
   const f = await newFamily(request, fam => { fam.children[0].tasks = [task('Ranger la chambre', 10, 5)]; });
   await parentLogin(page, f);
-  await tab(page, 'Quêtes');
+  await questTab(page, 'Rappels');
 
   await expect(page.locator('#main')).toContainText('Rappels');
   await page.locator('#rem-child').selectOption({ label: 'Emma' });
@@ -114,7 +114,7 @@ test('rappels planifiés: ajout, synchro, rechargement, désactivation, suppress
   await page.getByPlaceholder('••••••').fill(f.password);
   await page.getByRole('button', { name: 'Déverrouiller' }).click();
   await settle(page);
-  await tab(page, 'Quêtes');
+  await questTab(page, 'Rappels');
   await expect(page.locator('.reminder-row')).toHaveCount(1);
 
   await page.locator('.reminder-row [data-action="toggle-reminder"]').click();
@@ -132,7 +132,7 @@ test('rappels planifiés: ajout, synchro, rechargement, désactivation, suppress
 test('rappel sans jour refusé; rappel « toutes les quêtes » sur plusieurs jours', async ({ page, request }) => {
   const f = await newFamily(request);
   await parentLogin(page, f);
-  await tab(page, 'Quêtes');
+  await questTab(page, 'Rappels');
   page.once('dialog', d => d.accept());
   await page.locator('#rem-time').fill('17:00');
   await page.getByRole('button', { name: 'Ajouter le rappel' }).click();

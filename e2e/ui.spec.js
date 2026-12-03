@@ -1,4 +1,4 @@
-import { test, expect, settle, instrument, newFamily, parentLogin, me } from './helpers.js';
+import { test, expect, settle, instrument, newFamily, parentLogin, me, questTab, addQuestForm } from './helpers.js';
 
 // Base vierge à chaque démarrage: le compte de démo (parent@demo.fr / demo) est semé au premier appel API.
 const login = async (page, password = 'demo') => {
@@ -36,7 +36,7 @@ test('connexion: erreur sur mauvais mot de passe, session restaurée au recharge
 test('un modèle de quête supprimé ne revient ni au rechargement ni après une synchro', async ({ page }) => {
   await login(page);
   await expect(page.getByText('Famille Démo')).toBeVisible();
-  await tab(page, 'Quêtes');
+  await questTab(page, 'Modèles');
 
   await page.locator('#qd-name').fill('Modèle éphémère');
   await page.locator('#qd-xp').fill('12');
@@ -53,7 +53,7 @@ test('un modèle de quête supprimé ne revient ni au rechargement ni après une
   await page.reload();
   await page.getByPlaceholder('••••••').fill('demo');
   await page.getByRole('button', { name: 'Déverrouiller' }).click();
-  await tab(page, 'Quêtes');
+  await questTab(page, 'Modèles');
   await expect(templateCards(page, 'Modèle éphémère')).toHaveCount(0);
   await expect(templateCards(page, 'Ranger sa chambre')).toHaveCount(1);   // pas de doublons
 });
@@ -63,7 +63,7 @@ test('un modèle de quête supprimé ne revient ni au rechargement ni après une
 test('un modèle supprimé pendant l\'enregistrement de son ajout ne revient pas', async ({ page, request }) => {
   const f = await newFamily(request, fam => { fam.questList = [{ id: 'q-lit', icon: '⭐', name: 'Faire son lit', xp: 10, gold: 5, frequency: 'daily' }]; });
   await parentLogin(page, f);
-  await tab(page, 'Quêtes');
+  await questTab(page, 'Modèles');
   let release, held = false;
   const gate = new Promise(r => { release = r; });
   await page.route('**/api', async route => {
@@ -92,27 +92,33 @@ test('un modèle supprimé pendant l\'enregistrement de son ajout ne revient pas
 
 test('une quête déjà validée puis réassignée arrive à faire, même après une synchro', async ({ page }) => {
   await login(page);
-  await tab(page, 'Quêtes');
-  const assign = () => templateCards(page, 'Faire son lit').getByRole('button', { name: /Assigner à/ }).click();
+  // Modèles pour assigner, Quêtes pour cocher/voir; une quête terminée est rangée dans « Terminées » (#qg-done)
+  const assign = async () => { await questTab(page, 'Modèles'); await templateCards(page, 'Faire son lit').getByRole('button', { name: /Assigner à/ }).click(); await questTab(page, 'Quêtes'); };
+  const doneCheck = () => taskChecks(page, 'Faire son lit').and(page.locator('#qg-done *'));
+  const todoCheck = () => taskChecks(page, 'Faire son lit').and(page.locator('.quest-group:not([data-freq="done"]) *'));
 
   await assign();
   await expect(taskChecks(page, 'Faire son lit')).toHaveCount(1);
   await taskChecks(page, 'Faire son lit').first().click();                 // l'enfant coche
-  await page.locator('.card', { hasText: 'Faire son lit' }).getByRole('button', { name: 'Valider' }).click();   // le parent valide
+  await tab(page, 'À valider');
+  await page.locator('.card', { hasText: 'Faire son lit' }).getByRole('button', { name: 'Valider', exact: true }).click();   // le parent valide
+  await tab(page, 'Quêtes');
   await expect(taskChecks(page, 'Faire son lit').first()).toHaveClass(/done/);
 
   await assign();                                                           // même modèle, de nouveau
   await expect(taskChecks(page, 'Faire son lit')).toHaveCount(2);
-  await expect(taskChecks(page, 'Faire son lit').nth(1)).not.toHaveClass(/done/);
+  await expect(doneCheck()).toHaveClass(/done/);
+  await expect(todoCheck()).not.toHaveClass(/done/);
 
   await syncCycle(page);
-  await expect(taskChecks(page, 'Faire son lit').first()).toHaveClass(/done/);
-  await expect(taskChecks(page, 'Faire son lit').nth(1)).not.toHaveClass(/done/);
+  await expect(taskChecks(page, 'Faire son lit')).toHaveCount(2);
+  await expect(doneCheck()).toHaveClass(/done/);
+  await expect(todoCheck()).not.toHaveClass(/done/);
 });
 
 test('la synchro automatique n\'efface pas une saisie en cours', async ({ page }) => {
   await login(page);
-  await tab(page, 'Quêtes');
+  await addQuestForm(page);
   await page.locator('#new-task-name').fill('Passer l\'aspirateur');
   await page.locator('#new-task-xp').fill('25');
   await page.locator('#new-task-gold').fill('7');
@@ -132,7 +138,7 @@ test('proposition de récompense: le parent modifie prix et niveau avant de vali
   expect(saved.ok()).toBeTruthy();
 
   await login(page);
-  await tab(page, 'Boutique');
+  await tab(page, 'À valider');
   const proposal = page.locator('.card', { hasText: 'propose' }).filter({ hasText: 'Aller à la piscine' });
   await expect(proposal).toContainText('proposé : 60');
   await expect(proposal.locator('input[class*="reward-cost-"]')).toHaveValue('60');
@@ -142,7 +148,7 @@ test('proposition de récompense: le parent modifie prix et niveau avant de vali
   await proposal.locator('input[class*="reward-lvl-"]').fill('2');
   await proposal.getByRole('button', { name: 'Accepter' }).click();
   await expect(proposal).toHaveCount(0);
-
+  await tab(page, 'Boutique');
   const row = page.locator('div:has([data-action="del-reward"])', { hasText: 'Aller à la piscine' }).last();
   await expect(row).toContainText('45');
   await expect(row).toContainText('Niv. 2');
@@ -163,7 +169,7 @@ test('une proposition avec un prix ou un niveau invalide n\'est pas validée', a
   await request.post('/api', { headers: { Authorization: `Bearer ${lg.token}` }, data: { action: 'saveFamily', family: fam } });
 
   await login(page);
-  await tab(page, 'Boutique');
+  await tab(page, 'À valider');
   const proposal = page.locator('.card', { hasText: 'propose' }).filter({ hasText: 'Cinéma' });
   page.once('dialog', d => d.accept());
   await proposal.locator('input[class*="reward-cost-"]').fill('0');
@@ -178,7 +184,7 @@ test('proposition de quête acceptée: XP et or du parent, et elle ne revient pa
   await request.post('/api', { headers: { Authorization: `Bearer ${lg.token}` }, data: { action: 'saveFamily', family: fam } });
 
   await login(page);
-  await tab(page, 'Boutique');
+  await tab(page, 'À valider');
   const proposal = page.locator('.card', { hasText: 'propose une quête' }).filter({ hasText: 'Apprendre le piano' });
   await proposal.locator('input[class*="quest-xp-"]').fill('40');
   await proposal.locator('input[class*="quest-gold-"]').fill('9');

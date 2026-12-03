@@ -48,12 +48,14 @@ test('prix par enfant et article réservé: Emma paie 40, Lucas 60, la Glace n\'
   await settle(E.page);
   expect((await me(request, f)).requests).toEqual([expect.objectContaining({ child: 'Emma', name: 'Pizza', cost: 40, rewardId: 'r-pizza', status: 'pending' })]);
   await syncCycle(page);
+  await tab(page, 'À valider');                         // les demandes d'achat sont dans « À valider »
   await expect(page.locator('#main')).toContainText('veut acheter : Pizza (40 🪙)');
   await page.locator('[data-action="approve"]').click();
   await settle(page);
   const fam = await me(request, f);
   expect(emma(fam).gold).toBe(60);
   expect(lucas(fam).gold).toBe(100);
+  await tab(page, 'Boutique');
 
   // Suppression du prix spécifique → retour au prix commun
   const row2 = page.locator('.reward-row', { hasText: 'Pizza' });

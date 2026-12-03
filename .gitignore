@@ -18,3 +18,4 @@ data/*.db-shm
 data/*.db-wal
 docs/v2-screenshots/
 docs/i18n-screenshots/
+docs/ux-screenshots/

@@ -1,4 +1,4 @@
-import { test, expect, settle, newFamily, api, parentLogin, childLogin, tab, syncCycle } from './helpers.js';
+import { test, expect, settings, settle, newFamily, api, parentLogin, childLogin, tab, syncCycle } from './helpers.js';
 
 // Menu Apparence (tâche 3 V2): réglage par profil (compte parent, enfant), synchronisé par le serveur (setAppearance);
 // la position reste sur l'appareil. Coucher du soleil à Paris le 21/06/2026 ≈ 19:57 UTC, à New York ≈ 00:31 UTC le 22.
@@ -28,7 +28,7 @@ test('parent: mode et accent appliqués tout de suite, conservés au rechargemen
   await parentLogin(B.page, f);
   expect(await theme(B.page)).toBe('clair');
 
-  await tab(page, 'Famille');
+  await settings(page, 'Apparence et langue');
   await expect(menu(page).getByRole('button', { name: 'Auto' })).toBeVisible();
   await menu(page).getByRole('button', { name: 'Sombre' }).click();
   await settle(page);
@@ -79,7 +79,7 @@ test('parent: règle l\'apparence d\'un enfant sans changer la sienne; l\'enfant
   await page.setViewportSize({ width: 375, height: 800 });
   const f = await newFamily(request);
   await parentLogin(page, f);
-  await tab(page, 'Enfants');
+  await settings(page, 'Enfants');
   await page.getByRole('button', { name: 'Apparence de Lucas' }).click();
   const box = page.locator(`[data-ap="${f.family.children[1].id}"]`);
   await box.getByRole('button', { name: 'Sombre' }).click();
@@ -116,7 +116,7 @@ test('thème avant connexion: celui de l\'appareil', async ({ page }) => {
 test('registre: un thème ajouté apparaît au menu; « Thème de jour/de nuit » seulement s\'il y a ≥ 2 thèmes', async ({ page, request }) => {
   const f = await newFamily(request);
   await parentLogin(page, f);
-  await tab(page, 'Famille');
+  await settings(page, 'Apparence et langue');
   await expect(menu(page).getByRole('button', { name: 'Auto' })).toBeVisible();
   await expect(menu(page).getByLabel('Thème de jour')).toHaveCount(0);
   await expect(menu(page).getByLabel('Thème de nuit')).toHaveCount(0);
@@ -134,7 +134,7 @@ test('registre: un thème ajouté apparaît au menu; « Thème de jour/de nuit �
   await page.getByPlaceholder('••••••').fill(f.password);
   await page.getByRole('button', { name: /Déverrouiller|Valider|Entrer/ }).first().click();
   await settle(page);
-  await tab(page, 'Famille');
+  await settings(page, 'Apparence et langue');
   const day = menu(page).getByLabel('Thème de jour');
   await expect(day).toBeVisible();
   await expect(menu(page).getByLabel('Thème de nuit')).toHaveCount(0);
@@ -154,7 +154,7 @@ test('localisation précise accordée: coucher du soleil recalculé, position ja
   const sent = [];
   A.page.on('request', r => { if (r.url().endsWith('/api')) sent.push(r.postData() || ''); });
   await parentLogin(A.page, f);
-  await tab(A.page, 'Famille');
+  await settings(A.page, 'Apparence et langue');
   await menu(A.page).getByRole('button', { name: 'Auto' }).click();
   await settle(A.page);
   expect(await theme(A.page)).toBe('bleu-nuit');                 // nuit à Paris
@@ -186,7 +186,7 @@ test('localisation précise refusée: repli sur Paris avec un message clair', as
   });
   await A.page.clock.install({ time: NIGHT_PARIS });
   await parentLogin(A.page, f);
-  await tab(A.page, 'Famille');
+  await settings(A.page, 'Apparence et langue');
   await menu(A.page).getByRole('button', { name: 'Auto' }).click();
   await settle(A.page);
   await menu(A.page).getByRole('button', { name: /Localisation précise/ }).click();
