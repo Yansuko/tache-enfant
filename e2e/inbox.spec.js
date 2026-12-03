@@ -1,4 +1,4 @@
-import { test, expect, newFamily, me, emma, api, parentLogin, tab, questTab, addQuestForm, settle, syncCycle, task, taskCard } from './helpers.js';
+import { test, expect, newFamily, me, emma, api, parentLogin, tab, questTab, addQuestForm, settle, syncCycle, settings, task, taskCard } from './helpers.js';
 
 test.beforeEach(async ({ page }) => { await page.clock.install(); });
 
@@ -236,4 +236,43 @@ test('Statistiques > Notes: historique par enfant, sans notes à valider, « ✏
   // autre onglet de stats: l'historique des notes est masqué
   await page.locator('[data-xs-tab="rewards"]').click();
   await expect(page.locator('.grade-section').first()).toBeHidden();
+});
+
+test('enfant supprimé: sa quête cochée quitte « À valider », la pastille baisse, même après synchro', async ({ page, request }) => {
+  const f = await newFamily(request, full);
+  page.on('dialog', d => d.accept());
+  await parentLogin(page, f);
+  await expect(badge(page)).toHaveText('6');
+  await settings(page, 'Enfants');
+  await page.locator('[data-action="del-child"]').nth(1).click();           // Lucas
+  await settle(page);
+  await expect(badge(page)).toHaveText('4');                                // sa quête cochée et sa proposition
+  await tab(page, 'À valider');
+  await expect(page.locator('#main')).not.toContainText('Ranger');
+  await expect(page.locator('.inbox-chip')).toHaveCount(0);                 // un seul enfant: plus de filtre
+  await syncCycle(page);
+  await expect(badge(page)).toHaveText('4');
+  await expect(page.locator('#main')).not.toContainText('Ranger');
+  const fam = await me(request, f);
+  expect(fam.taskRequests.filter(r => r.child === 'Lucas' && r.status === 'pending')).toEqual([]);
+});
+
+test('refuser une demande dont la quête a changé de place ne décoche jamais une autre quête', async ({ page, request }) => {
+  const f = await newFamily(request, fam => {
+    // la demande pointe l'index 0, mais « Arroser » (cochée, en attente aussi) y est maintenant: « Faire son lit » est en 1
+    fam.day = new Date().toLocaleDateString('fr-CA', { timeZone: 'Europe/Paris' });   // jour en cours: rien n'est remis à faire
+    fam.children[0].tasks = [task('Arroser', 5, 1, { done: true }), task('Faire son lit', 10, 5, { done: true })];
+    fam.taskRequests = [
+      { id: 'tr1', child: 'Emma', taskIndex: 0, taskName: 'Faire son lit', xp: 10, gold: 5, status: 'pending', submittedAt: T0 },
+      { id: 'tr0', child: 'Emma', taskIndex: 0, taskName: 'Arroser', xp: 5, gold: 1, status: 'pending', submittedAt: T0 + 1000 },
+    ];
+  });
+  await parentLogin(page, f);
+  await tab(page, 'À valider');
+  expect(await page.evaluate(() => state.children[0].tasks.map(t => t.done))).toEqual([true, true]);
+  await page.locator('.card', { hasText: 'Faire son lit' }).locator('[data-action="reject-task"]').click();   // la plus ancienne
+  await settle(page);
+  const fam = await me(request, f);
+  expect(emma(fam).tasks.map(t => `${t.name}${t.done ? '✓' : '·'}`)).toEqual(['Arroser✓', 'Faire son lit·']);
+  expect(fam.taskRequests.map(r => `${r.taskName}:${r.status}`)).toEqual(['Faire son lit:rejected', 'Arroser:pending']);
 });

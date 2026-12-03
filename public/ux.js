@@ -23,12 +23,14 @@
   ];
   // date d'envoi; une demande d'achat la porte dans son id (req_<ms>_…); inconnue: après les datées, ordre d'arrivée
   const when = x => x.submittedAt ?? x.proposedAt ?? (+(/^req_(\d+)_/.exec(x.id) || [])[1] || Infinity);
+  // un élément d'un enfant qui n'existe plus (supprimé) n'est plus actionnable: écarté de la liste et de la pastille
   function inboxGroups(s, child = '') {
+    const kids = Array.isArray(s?.children) ? new Set(s.children.map(c => c?.name)) : null;
     return INBOX.map(([type, key, ok]) => ({
       type,
       items: (Array.isArray(s?.[key]) ? s[key] : [])
         .map((item, i) => ({ item, i }))
-        .filter(({ item }) => item && item.status === 'pending' && ok(item) && (!child || item.child === child))
+        .filter(({ item }) => item && item.status === 'pending' && ok(item) && (!kids || kids.has(item.child)) && (!child || item.child === child))
         .sort((a, b) => (when(a.item) - when(b.item)) || 0),
     }));
   }
@@ -55,5 +57,10 @@
     return q ? list.filter(x => fold(x.name).includes(q)) : list;
   }
 
-  g.Ux = { migrateTab, pendingCount, inboxGroups, groupByFrequency, filterQuests };
+  // valeur JSON lue dans localStorage: un objet simple, sinon null (valeur corrompue ou d'un autre type: true, 5, "x", [..])
+  function parseObject(raw) {
+    try { const v = JSON.parse(raw); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; }
+  }
+
+  g.Ux = { migrateTab, pendingCount, inboxGroups, groupByFrequency, filterQuests, parseObject };
 })(globalThis);

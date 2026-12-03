@@ -369,6 +369,7 @@ I18n.register('en', {
   "ui.quests.group.done_other": "Done ({n})",
   "ui.quests.group.progress_one": "{done}/{n} done",
   "ui.quests.group.progress_other": "{done}/{n} done",
+  "ui.quests.added": "✅ “{name}” added to {section}",
   "ui.quests.movedToDone": "✅ “{name}” ticked: find it under Done, waiting for approval",
   "ui.quests.search": "Search quests",
   "ui.quests.searchClear": "Clear search",

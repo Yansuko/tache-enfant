@@ -175,6 +175,25 @@ test('anciennes adresses et raccourcis du manifest: chaque ?tab= ouvre le bon on
   expect(errors).toEqual([]);
 });
 
+test('focus: ouvrir une rubrique place le focus sur « retour », revenir le remet sur la ligne d\'origine (clavier, focus visible)', async ({ page, request }) => {
+  const f = await newFamily(request);
+  await parentLogin(page, f);
+  await settings(page);
+  const row = page.locator('[data-action="settings-open"][data-section]').nth(3);
+  const id = await row.getAttribute('data-section');
+  await row.focus();
+  await page.keyboard.press('Enter');
+  await settle(page);
+  const back = page.locator('[data-action="settings-back"]');
+  await expect(back).toBeFocused();
+  expect(await back.evaluate(e => e.matches(':focus-visible'))).toBe(true);
+  await page.keyboard.press('Enter');
+  await settle(page);
+  const again = page.locator(`[data-action="settings-open"][data-section="${id}"]`);
+  await expect(again).toBeFocused();
+  expect(await page.evaluate(() => [document.activeElement.dataset.section, document.activeElement.matches(':focus-visible')])).toEqual([id, true]);
+});
+
 test('sans enfant: Réglages > Enfants s\'ouvre d\'office', async ({ page, request }) => {
   const f = await newFamily(request, fam => { fam.children = []; });
   await parentLogin(page, f);

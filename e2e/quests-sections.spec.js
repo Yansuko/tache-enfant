@@ -148,6 +148,32 @@ test('ajout via « + Ajouter une quête »: formulaire replié, enregistré puis
   await expect(page.locator('#new-task-freq')).toHaveValue('daily');
 });
 
+test('ajout pendant une recherche et avec la section repliée: recherche vidée, section dépliée, confirmation, pas de doublon', async ({ page, request }) => {
+  const f = await newFamily(request, thirty);
+  await parentLogin(page, f);
+  await tab(page, 'Quêtes');
+  await head(page, 'weekly').click();                                  // section hebdomadaire repliée
+  await expect(head(page, 'weekly')).toHaveAttribute('aria-expanded', 'false');
+  await page.locator('#quest-search').fill('lit');
+  await page.locator('[data-action="quest-add-toggle"]').click();
+  await page.locator('#new-task-name').fill('Vaisselle');
+  await page.locator('#new-task-xp').fill('10');
+  await page.locator('#new-task-freq').selectOption('weekly');
+  await page.locator('[data-action="add-task"]').click();
+  await settle(page);
+  await expect(page.locator('#quest-search')).toHaveValue('');
+  await expect(head(page, 'weekly')).toHaveAttribute('aria-expanded', 'true');
+  await expect(group(page, 'weekly').getByText('Vaisselle')).toBeVisible();
+  await expect(page.locator('#flash')).toHaveAttribute('role', 'status');
+  await expect(page.locator('#flash')).toBeVisible();
+  await expect(page.locator('#flash')).toContainText('Vaisselle');
+  await expect(page.locator('#flash')).toContainText('Hebdomadaires');
+  await expect(page.locator('#new-task-name')).toBeHidden();             // formulaire replié
+  await syncCycle(page);
+  await expect(group(page, 'weekly').getByText('Vaisselle')).toBeVisible();
+  expect(emma(await me(request, f)).tasks.filter(t => t.name === 'Vaisselle')).toHaveLength(1);
+});
+
 test('sections Modèles, Rappels, Événements: actions existantes, section mémorisée après rechargement, flèches du clavier', async ({ page, request }) => {
   const f = await newFamily(request, fam => { fam.children[0].tasks = [task('Ranger la chambre', 10, 5)]; });
   await parentLogin(page, f);
@@ -305,3 +331,20 @@ test.describe('mobile', () => {
     });
   }
 });
+
+for (const raw of ['true', '5', '"x"', '[1]']) {
+  test(`dk-quest-folds corrompu (${raw}): replis par défaut, un clic replie et mémorise, aucune erreur`, async ({ page, request }) => {
+    const f = await newFamily(request, thirty);
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.addInitScript(v => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', 1); localStorage.setItem('dk-quest-folds', v); } }, raw);
+    await parentLogin(page, f);
+    await tab(page, 'Quêtes');
+    await expect(head(page, 'daily')).toHaveAttribute('aria-expanded', 'true');
+    await expect(head(page, 'done')).toHaveAttribute('aria-expanded', 'false');
+    await head(page, 'daily').click();
+    await expect(head(page, 'daily')).toHaveAttribute('aria-expanded', 'false');
+    expect(Object.values(await page.evaluate(() => JSON.parse(localStorage.getItem('dk-quest-folds'))))).toEqual([false]);
+    expect(errors).toEqual([]);
+  });
+}

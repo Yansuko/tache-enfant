@@ -163,7 +163,7 @@
 const APPEARANCE_KEY = 'dk-appearance';
 let appliedAppearance = '';
 function readAppearance() {
-  try { return JSON.parse(localStorage.getItem(APPEARANCE_KEY)); } catch { return null; }
+  try { return Ux.parseObject(localStorage.getItem(APPEARANCE_KEY)); } catch { return null; }
 }
 function applyAppearance(appearance = readAppearance()) {
   if (!window.Themes || !window.matchMedia) return false;   // script absent (jsdom, cache partiel): thème par défaut du CSS
@@ -209,8 +209,8 @@ const SessionManager = {
     const stored = localStorage.getItem(SESSION_KEY);
     if (!stored) return null;
     try {
-      const session = JSON.parse(stored);
-      if (session.expiresAt <= Date.now()) {
+      const session = Ux.parseObject(stored);
+      if (!session || session.expiresAt <= Date.now()) {
         this.clear();
         return null;
       }
@@ -1191,7 +1191,7 @@ const QS_KEY = 'dk-quests-section', FOLD_KEY = 'dk-quest-folds';
 const QUEST_SECTIONS = ['quests', 'templates', 'reminders', 'events'];
 let questSection = (() => { try { return localStorage.getItem(QS_KEY); } catch { return null; } })();
 if (!QUEST_SECTIONS.includes(questSection)) questSection = 'quests';
-let questFolds = (() => { try { return JSON.parse(localStorage.getItem(FOLD_KEY)) || {}; } catch { return {}; } })();
+let questFolds = (() => { try { return Ux.parseObject(localStorage.getItem(FOLD_KEY)) || {}; } catch { return {}; } })();
 let questQuery = '';        // recherche (dès 8 quêtes): survit au re-rendu et à la synchro
 let questFormOpen = false;  // formulaire d'ajout déplié
 const SEARCH_MIN = 8;
@@ -1665,7 +1665,7 @@ function syncAppearance() {
   const a = activeProfile()?.appearance;
   if (a && typeof a === 'object') return writeDeviceAppearance(a);
   let own = null;
-  try { const saved = localStorage.getItem(DEVICE_APPEARANCE_KEY); own = saved === null ? readAppearance() : JSON.parse(saved); } catch {}
+  try { const saved = localStorage.getItem(DEVICE_APPEARANCE_KEY); own = saved === null ? readAppearance() : Ux.parseObject(saved); } catch {}
   writeDeviceAppearance(own && typeof own === 'object' ? own : null);
 }
 // cid: id de l'enfant réglé ('' = compte parent connecté)
@@ -1790,6 +1790,7 @@ function scaleBlock() {
 }
 // ── Réglages: liste de rubriques, une page par rubrique (blocs de l'ancien écran Famille et de l'ancien onglet Enfants) ──
 let settingsSection = '';   // rubrique ouverte ('' = liste): état client, conservé au re-rendu et à la synchro
+let settingsFrom = '';      // rubrique quittée par « retour »: le focus revient sur sa ligne
 const kicker = key => `<div style="padding:18px 20px 4px" class="kicker">${esc(t(key, { family: state.name }))}</div>`;
 const SETTINGS = [   // [id, clé du titre, contenu]
   ['appearance', 'ui.settings.appearance', () => `
@@ -1864,7 +1865,7 @@ function screenReglages() {
   if (!page) return `
   <div style="padding:22px 20px 4px"><h2 style="margin:0;font-size:22px">${esc(t('ui.settings.title'))}</h2></div>
   <div style="padding:14px 20px 24px;display:flex;flex-direction:column;gap:8px">
-    ${SETTINGS.map(([id, key]) => `<button class="card elev-sm settings-item" data-action="settings-open" data-section="${id}"><span>${esc(t(key))}</span><span class="rtl-flip" aria-hidden="true">›</span></button>`).join('')}
+    ${SETTINGS.map(([id, key]) => `<button class="card elev-sm settings-item" data-action="settings-open" data-section="${id}"><span>${esc(t(key))}</span><span aria-hidden="true">›</span></button>`).join('')}
   </div>`;
   return `
   <div style="padding:16px 20px 4px;display:flex;align-items:center;gap:8px">
@@ -2493,7 +2494,7 @@ const ACTIONS = {
     state.tab = el.dataset.tab;
   },
   'settings-open': el => { settingsSection = el.dataset.section; },
-  'settings-back': () => { settingsSection = ''; },
+  'settings-back': () => { settingsFrom = settingsSection; settingsSection = ''; },
   'toggle-task': async (el) => {
     const toggleId = Math.random().toString(36).substring(7);
     const toggleTime = new Date().toISOString();
@@ -2583,7 +2584,11 @@ const ACTIONS = {
     document.getElementById('new-task-gold').value = '';
     document.getElementById('new-task-freq').value = 'daily';
     questFormOpen = false;   // enregistrée: formulaire vidé et replié
+    // la nouvelle quête doit se voir: recherche vidée, section de sa fréquence dépliée, confirmation brève (aria-live)
+    questQuery = '';
+    questFolds[foldKey(child(), frequency)] = true; saveLocal(FOLD_KEY, JSON.stringify(questFolds));
     save(); render();
+    flash(t('ui.quests.added', { name, section: t(`ui.quests.group.${frequency}`) }));
   },
   'assign-quest': el => { const t = state.questList[+el.dataset.i]; if (t) addQuestTo(child(), t); },
   'assign-quest-all': el => { const t = state.questList[+el.dataset.i]; if (t && state.children) state.children.forEach(c => addQuestTo(c, t)); },
@@ -2675,7 +2680,10 @@ const ACTIONS = {
     const idx = +el.dataset.i;
     const req = (state.taskRequests || []).find((r, i) => i === idx && r.status === 'pending');
     if (req) {
-      const task = (state.children.find(c => c.name === req.child) || child()).tasks?.[req.taskIndex];
+      // la quête de CET enfant, vérifiée par son nom (index puis repli par nom, comme approve-task); enfant supprimé:
+      // la demande est refusée sans toucher aux quêtes de personne
+      const tasks = state.children.find(c => c.name === req.child)?.tasks || [];
+      const task = tasks[req.taskIndex]?.name === req.taskName ? tasks[req.taskIndex] : tasks.find(x => x?.name === req.taskName && x.done && !x.completedAt);
       if (task) task.done = false;
       logAction('task_rejected', req.taskName, { child: req.child, rejector: me?.name });
     }
@@ -2960,6 +2968,8 @@ const ACTIONS = {
     }
     state.gradeRequests = (grades || []).filter(r => r.child !== c.name);
     state.proposals = state.proposals.filter(p => p.child !== c.name);
+    // quêtes cochées en attente: annulées (le serveur garde par id ce que le client n'envoie plus, un retrait reviendrait)
+    for (const r of state.taskRequests || []) if (r?.child === c.name && r.status === 'pending') r.status = 'cancelled';
     unlocked.delete(c.name);
   },
   'view-stats': el => {
@@ -3255,6 +3265,9 @@ document.body.addEventListener('click', async e => {
   if (SERVER_ACTIONS.has(act)) {
     try { await fn(el); } catch (err) { authMsg = String(err); }
     render();
+    // Réglages: focus sur « retour » à l'ouverture d'une rubrique, sur la ligne d'origine au retour
+    if (act === 'settings-open') document.querySelector('[data-action="settings-back"]')?.focus();
+    if (act === 'settings-back') document.querySelector(`[data-action="settings-open"][data-section="${CSS.escape(settingsFrom)}"]`)?.focus();
     return;
   }
   if (!state) return;

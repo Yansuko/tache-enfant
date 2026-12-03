@@ -368,6 +368,7 @@ I18n.register('fr', {
   "ui.quests.group.done_other": "Terminées ({n})",
   "ui.quests.group.progress_one": "{done}/{n} terminée",
   "ui.quests.group.progress_other": "{done}/{n} terminées",
+  "ui.quests.added": "✅ « {name} » ajoutée dans {section}",
   "ui.quests.movedToDone": "✅ « {name} » cochée : à retrouver dans Terminées, en attente de validation",
   "ui.quests.search": "Rechercher une quête",
   "ui.quests.searchClear": "Effacer la recherche",

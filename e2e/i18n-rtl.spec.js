@@ -197,6 +197,23 @@ test('ar-test: nouveaux écrans (sections de Quêtes, groupes repliables, recher
   await ctx.close();
 });
 
+test('ar-test: chevron des rubriques de Réglages miroité une seule fois (Unicode), flèche retour inversée par CSS', async ({ browser, request }) => {
+  const f = await newFamily(request);
+  expect((await api(request, 'setLanguage', { language: 'ar-test' }, f.token)).status).toBe(200);
+  const { ctx, page, errors } = await open(browser);
+  await login(page, f);
+  await settings(page);
+  // « › » est un caractère miroité par l'algorithme bidi: un scaleX(-1) en plus le remettrait dans le sens ltr
+  const chev = page.locator('.settings-item > span[aria-hidden="true"]').first();
+  await expect(chev).toHaveText('›');
+  expect(await chev.evaluate(e => getComputedStyle(e).transform)).toBe('none');
+  expect(await chev.evaluate(e => getComputedStyle(e).direction)).toBe('rtl');
+  await settings(page, 'Compte');
+  expect(await page.locator('[data-action="settings-back"] .rtl-flip').evaluate(e => getComputedStyle(e).transform)).toMatch(/^matrix\(-1/);
+  expect(errors).toEqual([]);
+  await ctx.close();
+});
+
 test('ar-test: swipe dans le sens de lecture (geste vers la gauche = enfant précédent) et animation inversée', async ({ browser, request }) => {
   const f = await newFamily(request);
   const { ctx, page, errors } = await open(browser);

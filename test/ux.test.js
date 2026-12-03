@@ -75,6 +75,21 @@ describe('inboxGroups', () => {
   });
 });
 
+describe('enfant supprimé', () => {
+  const withKids = names => ({ ...sample(), children: names.map(name => ({ name })) });
+  it('pendingCount et inboxGroups ignorent les éléments d\'un enfant qui n\'existe plus', () => {
+    expect(Ux.pendingCount(withKids(['Emma', 'Lucas']))).toBe(9);
+    expect(Ux.pendingCount(withKids(['Emma']))).toBe(5);          // les 4 demandes de Lucas disparaissent
+    const g = Ux.inboxGroups(withKids(['Emma']));
+    expect(g.flatMap(x => x.items.map(y => y.item.child))).not.toContain('Lucas');
+    expect(g[0].items.map(x => x.i)).toEqual([2]);                // index d'origine conservés
+    expect(Ux.pendingCount(withKids([]))).toBe(0);
+  });
+  it('sans liste d\'enfants (état partiel): rien n\'est écarté', () => {
+    expect(Ux.pendingCount(sample())).toBe(9);
+  });
+});
+
 describe('groupByFrequency', () => {
   const T = (name, frequency, done = false) => ({ name, frequency, done });
   const tasks = [T('a', 'weekly'), T('b'), T('c', 'unique', true), T('d', 'monthly'), T('e', 'daily', true), T('f', 'unique'), T('g', 'bizarre'), null];
@@ -110,5 +125,12 @@ describe('filterQuests', () => {
     expect(Ux.filterQuests(tasks, '  ')).toHaveLength(4);
     expect(Ux.filterQuests(tasks, undefined)[0]).toBe(tasks[0]);
     expect(Ux.filterQuests(null, 'x')).toEqual([]);
+  });
+});
+
+describe('parseObject (valeurs localStorage)', () => {
+  it('ne garde qu\'un objet simple, sinon null (corrompu, autre type, tableau)', () => {
+    expect(Ux.parseObject('{"a:daily":false}')).toEqual({ 'a:daily': false });
+    for (const raw of ['true', '5', '"x"', 'null', '[1]', '{', '', null, undefined]) expect(Ux.parseObject(raw), String(raw)).toBe(null);
   });
 });
