@@ -21,7 +21,7 @@ app.use(morgan(NODE_ENV === 'production' ? 'combined' : 'dev'));
 app.use((req, res, next) => {
   res.header('Access-Control-Allow-Origin', '*');
   res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Lang');
+  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Lang, X-Lang-System');
   if (req.method === 'OPTIONS') res.sendStatus(200);
   else next();
 });
@@ -93,14 +93,15 @@ async function apiRoute(action, body, req, res) {
   const auth = req.headers.authorization || '';
   const token = auth.startsWith('Bearer ') ? auth.slice(7) : null;
   const lang = req.get('X-Lang');   // langue de l'interface (erreurs traduites), repli fr
+  const system = req.get('X-Lang-System');   // langue du système de l'appareil (profils en auto)
   console.log('[API-REQUEST]', { action, hasToken: !!token, timestamp: new Date().toISOString() });
   try {
-    const r = await handleApi({ action, token, body, lang }, store);
+    const r = await handleApi({ action, token, body, lang, system }, store);
     console.log('[API-SUCCESS]', { action, status: r.status || 200 });
     res.status(r.status || 200).json(r.body);
   } catch (error) {
     console.error('[API-ERROR]', { action, error: error.message });
-    res.status(500).json({ error: I18n.t('api.serverError', { message: error.message }, I18n.detect(lang ? [lang] : [])), code: 'api.serverError' });
+    res.status(500).json({ error: I18n.t('api.serverError', { message: error.message }, I18n.match(lang || 'fr') || 'fr'), code: 'api.serverError' });
   }
 }
 app.post('/api', (req, res) => {

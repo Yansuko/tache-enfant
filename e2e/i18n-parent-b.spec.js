@@ -121,7 +121,7 @@ test('en-GB: Famille (compte, apparence et langue, familles, adultes, appréciat
   await noFrench(page, 'Réglages');
   for (const r of ['Appearance', 'Notifications', 'Account']) { await settings(page, r); await noFrench(page, `Réglages > ${r}`); }
   await settings(page, 'Appearance');
-  await expect(page.locator('#ap-self select[data-ap-lang]')).toHaveValue('en');
+  await expect(page.locator('#ap-self select[data-ap-lang]')).toHaveValue('auto');   // profil auto: anglais du système (tâche 3 langues)
   await settings(page, 'Grading scale');
 
   // tableau d'appréciations: ligne vide puis erreur de validation

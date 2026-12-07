@@ -156,6 +156,11 @@
 <script src="/i18n.js"></script>
 <script src="/locales/fr.js"></script>
 <script src="/locales/en.js"></script>
+<script src="/locales/es.js"></script>
+<script src="/locales/ar.js"></script>
+<script src="/locales/de.js"></script>
+<script src="/locales/it.js"></script>
+<script src="/locales/pt.js"></script>
 <script>
 // ── Apparence: variables du thème sur :root, data-theme/data-mode sur <html>, theme-color ──
 // Choix de l'appareil (localStorage dk-appearance), sinon prefers-color-scheme, sinon Auto (coucher du soleil).
@@ -329,8 +334,9 @@ let statsCharts = {};     // instances de Chart.js stockées pour mises à jour
 // stats notes / récompenses / sanctions (getGradeStats, getRewardStats, getSanctionStats)
 let xs = { tab: 'grades', start: '', end: '', family: false, data: null, err: '', req: 0 };
 
-// ── langue: dk-lang (choix enregistré), sinon langue du navigateur; I18n absent (jsdom sans scripts externes): clés ──
+// ── langue: dk-lang (choix enregistré; 'auto' = suivre le système), sinon langue du système; I18n absent (jsdom): clés ──
 const LANG_KEY = 'dk-lang';
+const systemLanguage = () => I18n.detect(navigator.languages?.length ? navigator.languages : [navigator.language]);
 const t = (key, params) => globalThis.I18n ? I18n.t(key, params) : key;
 // Applique une langue sans rechargement: <html lang/dir>, titre, textes statiques du cadre, puis re-rendu.
 // le service worker affiche ses propres textes (notification sans contenu, bouton « Ouvrir ») dans cette langue
@@ -348,7 +354,7 @@ function applyLanguage(code, rerender = true) {
 {
   let saved = null;
   try { saved = localStorage.getItem(LANG_KEY); } catch {}
-  if (window.I18n) applyLanguage(I18n.known(saved) ? saved : I18n.detect(navigator.languages || [navigator.language]), false);
+  if (window.I18n) applyLanguage(I18n.known(saved) ? saved : systemLanguage(), false);
 }
 
 const today = () => new Date().toLocaleDateString('fr-CA');
@@ -589,7 +595,7 @@ async function api(action, body = {}) {
 
   const res = await fetch('/api', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Lang': window.I18n ? I18n.getLocale() : 'fr', ...authHeader },
+    headers: { 'Content-Type': 'application/json', 'X-Lang': window.I18n ? I18n.getLocale() : 'fr', ...(window.I18n ? { 'X-Lang-System': systemLanguage() } : {}), ...authHeader },
     body: JSON.stringify({ action, ...body }),
   });
   let json = {};
@@ -1685,44 +1691,45 @@ async function changeAppearance(cid, patch) {
   catch (e) { flash(t('ui.appearance.saveFailed', { error: e })); }
 }
 // ── Langue du profil: même principe que l'apparence (setLanguage, le profil actif fait foi, recopié dans dk-lang).
-// Langue propre à l'appareil (celle d'avant toute connexion) mise de côté sous DEVICE_LANG_KEY: un profil sans langue
-// retrouve celle de l'appareil, jamais celle du profil précédent.
+// language 'auto' (ou absente) = langue du système (navigator.languages), suivie en direct; sinon choix explicite.
+// Le serveur note la langue du système (en-tête X-Lang-System) pour les push et e-mails des profils en auto.
+// Langue propre à l'appareil (celle d'avant toute connexion) mise de côté sous DEVICE_LANG_KEY: un profil en auto (comme
+// l'apparence) ou avec une langue inconnue ici retrouve celle de l'appareil (sinon le système), jamais celle du profil précédent.
 const DEVICE_LANG_KEY = 'dk-lang-device';
+const isAutoLang = l => l == null || l === 'auto';
 const deviceLanguage = () => {
   let own = null;
   try { own = localStorage.getItem(DEVICE_LANG_KEY) ?? localStorage.getItem(LANG_KEY); } catch {}
-  return I18n.known(own) ? own : I18n.detect(navigator.languages || [navigator.language]);
+  return I18n.known(own) ? own : systemLanguage();
 };
-// Profil de la personne connectée (compte parent, ou enfant connecté par PIN): sans langue, on y enregistre une fois
-// celle de l'appareil (push et e-mails dans la bonne langue); une langue existante n'est jamais écrasée.
-const languageRegistered = new Set();
-function registerOwnLanguage() {
-  if (!token || !me) return;
-  const kid = /enfant\.local$/.test(me.email || '');
-  const own = kid ? state?.children?.find(c => c.name === me.name) : me;
-  const key = me.email + '|' + (own?.id || '');
-  if (!own || (kid && !own.id) || own.language || languageRegistered.has(key)) return;   // même une langue inconnue ici
-  languageRegistered.add(key);
-  own.language = deviceLanguage();
-  api('setLanguage', kid ? { language: own.language, childId: own.id } : { language: own.language }).catch(() => languageRegistered.delete(key));
-}
 function syncLanguage() {   // renvoie true si la langue affichée a changé (sans re-rendu)
   if (!window.I18n) return false;
-  let code = activeProfile()?.language;
+  const pref = activeProfile()?.language;
   try {
     if (localStorage.getItem(DEVICE_LANG_KEY) === null) localStorage.setItem(DEVICE_LANG_KEY, localStorage.getItem(LANG_KEY) || '');
   } catch {}
-  if (!I18n.known(code)) code = deviceLanguage();
-  try { if (localStorage.getItem(LANG_KEY) !== code) localStorage.setItem(LANG_KEY, code); } catch {}
-  registerOwnLanguage();
+  const code = I18n.known(pref) ? pref : deviceLanguage();   // auto: langue propre à l'appareil, sinon celle du système
+  const saved = isAutoLang(pref) ? 'auto' : code;
+  try { if (localStorage.getItem(LANG_KEY) !== saved) localStorage.setItem(LANG_KEY, saved); } catch {}
   if (code === I18n.getLocale()) return false;
   applyLanguage(code, false);
   return true;
 }
-// cid: id de l'enfant réglé ('' = compte parent connecté)
+// Langue du système changée (languagechange, retour au premier plan): appliquée sans rechargement si on la suit.
+function followSystemLanguage() {
+  if (!window.I18n) return;
+  if (me) { if (syncLanguage()) { if (editingForm()) langRenderPending = true; else render(); } return; }
+  let saved = null;
+  try { saved = localStorage.getItem(LANG_KEY); } catch {}
+  const code = I18n.known(saved) ? saved : systemLanguage();
+  if (code !== I18n.getLocale()) applyLanguage(code);
+}
+addEventListener('languagechange', followSystemLanguage);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) followSystemLanguage(); });
+// cid: id de l'enfant réglé ('' = compte parent connecté); code 'auto' = revenir à la langue du système
 async function changeLanguage(cid, code) {
   const prof = cid ? state.children.find(c => c.id === cid) : me;
-  if (!prof || !I18n.known(code)) return;
+  if (!prof || !(code === 'auto' || I18n.known(code))) return;
   prof.language = code;
   syncLanguage();   // application immédiate si c'est le profil affiché
   try { await api('setLanguage', cid ? { language: code, childId: cid } : { language: code }); }
@@ -1747,8 +1754,8 @@ function appearanceBlock(target) {   // target: enfant réglé par un parent, si
   return `<div class="ap" ${own ? 'id="ap-self" ' : ''}data-ap="${esc(cid)}" style="display:flex;flex-direction:column;gap:10px">
     ${own ? '' : `<div class="card-title" style="font-size:16px;overflow-wrap:anywhere">${esc(t('ui.appearance.of', { name: target.name }))}</div>`}
     <div class="field" style="margin:0"><label for="ap-lang-${esc(cid)}">${esc(t('ui.appearance.language'))}</label>
-      <select class="input" id="ap-lang-${esc(cid)}" data-ap-lang="1" style="width:100%">${Object.entries(window.I18n ? I18n.LOCALES : {}).map(([code, l]) =>
-        `<option value="${esc(code)}" lang="${esc(code)}" dir="${esc(l.dir)}"${code === (I18n.known(prof?.language) ? prof.language : lang) ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}</select></div>
+      <select class="input" id="ap-lang-${esc(cid)}" data-ap-lang="1" style="width:100%"><option value="auto"${isAutoLang(prof?.language) ? ' selected' : ''}>${esc(t('ui.lang.auto'))}</option>${Object.entries(window.I18n ? I18n.LOCALES : {}).map(([code, l]) =>
+        `<option value="${esc(code)}" lang="${esc(code)}" dir="${esc(l.dir)}"${!isAutoLang(prof?.language) && code === (I18n.known(prof?.language) ? prof.language : lang) ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}</select></div>
     <div class="field" style="margin:0"><label>${esc(t('ui.appearance.mode'))}</label>
       <div class="seg ap-seg">${[['auto', 'ui.appearance.auto'], ['light', 'ui.appearance.light'], ['dark', 'ui.appearance.dark']].map(([v, k]) =>
         `<button type="button" class="seg-opt" data-action="ap-mode" data-v="${v}" ${pressed(a.mode === v)}>${esc(t(k))}</button>`).join('')}</div>

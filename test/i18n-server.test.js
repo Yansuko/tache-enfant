@@ -111,7 +111,7 @@ describe('setLanguage', () => {
     expect((await api('setLanguage', { language: 'en-GB', childId: 'c-lucas' }, p.token)).status).toBe(200);
     expect(kid(await p.me(), 'c-lucas').language).toBe('en-GB');
     expect(kid((await api('me', {}, childToken)).body.families, 'c-lucas').language).toBe('en-GB');
-    expect((await api('me', {}, p.token)).body.me.language).toBeUndefined();
+    expect((await api('me', {}, p.token)).body.me.language).toBe('auto');   // défaut des nouveaux profils: langue du système
   });
 
   it('enfant: soi-même seulement', async () => {
@@ -120,14 +120,14 @@ describe('setLanguage', () => {
     expect((await api('setLanguage', { language: 'fr', childId: 'c-emma' }, childToken)).status).toBe(200);
     expect(kid(await p.me(), 'c-emma').language).toBe('fr');
     expect((await api('setLanguage', { language: 'en', childId: 'c-lucas' }, childToken)).status).toBe(403);
-    expect(kid(await p.me(), 'c-lucas').language).toBeUndefined();
+    expect(kid(await p.me(), 'c-lucas').language).toBe('auto');   // défaut des nouveaux profils: langue du système
   });
 
   it('parent: enfant d\'une autre famille refusé; non authentifié 401', async () => {
     const { p } = await family();
     const other = await newParent('langother');
     expect((await api('setLanguage', { language: 'en', childId: 'c-emma' }, other.token)).status).toBe(403);
-    expect(kid(await p.me(), 'c-emma').language).toBeUndefined();
+    expect(kid(await p.me(), 'c-emma').language).toBe('auto');   // défaut des nouveaux profils: langue du système
     expect((await api('setLanguage', { language: 'en' })).status).toBe(401);
   });
 
@@ -147,7 +147,7 @@ describe('setLanguage', () => {
     stale.children[1].language = 'de';
     await p.save(stale);
     expect(kid(await p.me(), 'c-emma').language).toBe('en');
-    expect(kid(await p.me(), 'c-lucas').language).toBeUndefined();
+    expect(kid(await p.me(), 'c-lucas').language).toBe('auto');   // défaut des nouveaux profils: langue du système
     const forged = structuredClone((await api('me', {}, childToken)).body.families[0]);
     forged.children[0].language = 'de';
     expect((await api('saveFamily', { family: forged }, childToken)).status).toBe(200);
@@ -268,12 +268,13 @@ describe('langue enregistrée par défaut (revue I1)', () => {
     expect(r.status).toBe(200);
     return { email, familyName, token: r.body.token, family: r.body.families[0] };
   };
-  it('inscription: langue de la requête si elle est au registre (X-Lang en / en-GB inconnue / absente)', async () => {
-    const meOf = async p => (await api('me', {}, p.token)).body.me.language;
-    expect(await meOf(await mk('en', 1))).toBe('en');
-    expect(await meOf(await mk('fr', 2))).toBe('fr');
-    expect(await meOf(await mk('de', 3))).toBeUndefined();
-    expect(await meOf(await mk(null, 4))).toBeUndefined();
+  it('inscription: profil en auto, langue de la requête retenue si elle est au registre (X-Lang en / fr / inconnue / absente)', async () => {
+    // tâche 3 (langues): les nouveaux comptes suivent la langue du système (auto), mémorisée dans detectedLanguage
+    const meOf = async p => { const m = (await api('me', {}, p.token)).body.me; return [m.language, m.detectedLanguage]; };
+    expect(await meOf(await mk('en', 1))).toEqual(['auto', 'en']);
+    expect(await meOf(await mk('fr', 2))).toEqual(['auto', 'fr']);
+    expect(await meOf(await mk('zz', 3))).toEqual(['auto', undefined]);
+    expect(await meOf(await mk(null, 4))).toEqual(['auto', undefined]);
   });
   it('famille anglophone sans setLanguage: enfant ajouté par le parent dans sa langue, push et e-mail parent en anglais', async () => {
     const A = await mk('en', 5);
@@ -282,7 +283,7 @@ describe('langue enregistrée par défaut (revue I1)', () => {
     fam.children = [{ id: 'c-amy', name: 'Amy', xp: 0, gold: 0, pin: '1234', tasks: [task('t1', 'Make the bed')], grades: [], sanctions: [] }];
     expect((await api('saveFamily', { family: fam }, A.token)).status).toBe(200);
     const base = (await api('me', {}, A.token)).body.families[0];
-    expect(base.children[0].language).toBe('en');
+    expect([base.children[0].language, base.children[0].detectedLanguage]).toEqual(['auto', 'en']);   // auto, langue du créateur en attendant
     const childToken = (await api('unlockChildDirect', { familyName: A.familyName, childName: 'Amy', pin: '1234' })).body.token;
     const subA = sub('defA');
     expect((await api('subscribePush', { familyId: fam.id, subscription: subA }, A.token)).status).toBe(200);
@@ -299,6 +300,7 @@ describe('langue enregistrée par défaut (revue I1)', () => {
     const fam = structuredClone(P.family);
     fam.children = [{ id: 'c-x', name: 'Xavier', xp: 0, gold: 0, tasks: [], grades: [], sanctions: [], language: 'de' }];
     expect((await api('saveFamily', { family: fam }, P.token)).status).toBe(200);
-    expect((await api('me', {}, P.token)).body.families[0].children[0].language).toBeUndefined();
+    expect((await api('me', {}, P.token)).body.families[0].children[0]).toMatchObject({ language: 'auto' });   // défaut: langue du système
+    expect((await api('me', {}, P.token)).body.families[0].children[0].detectedLanguage).toBeUndefined();
   });
 });

@@ -3,11 +3,16 @@ import { test, expect, settings, settle, newFamily, instrument, tab, api, childL
 
 // Tâche 5 i18n: support droite-à-gauche. Une fausse langue `ar-test` (dir rtl) est ajoutée au registre AVANT le
 // chargement de l'app (comme le ferait une vraie langue: entrée LOCALES + I18n.register), le reste retombe en fr.
+// Tâche 3 (langues): le repli d'une langue partielle est désormais l'anglais; la fausse langue reprend donc le
+// dictionnaire fr pour ses clés absentes (textes de référence des tests inchangés).
 const fakeRtl = page => page.addInitScript(() => {
   let I;
+  const AR = { 'ui.app.title': 'ديلي كيدز', 'ui.nav.quests': 'المهام', 'ui.common.back': '← رجوع' };
   Object.defineProperty(window, 'I18n', { configurable: true, get: () => I, set: v => {
     v.LOCALES['ar-test'] = { name: 'عربي تجريبي', dir: 'rtl', intl: 'ar' };
-    v.register('ar-test', { 'ui.app.title': 'ديلي كيدز', 'ui.nav.quests': 'المهام', 'ui.common.back': '← رجوع' });
+    v.register('ar-test', AR);
+    const register = v.register;
+    v.register = (code, d) => { register(code, d); if (code === 'fr') register('ar-test', { ...d, ...AR }); };
     I = v;
   } });
   if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', 1); localStorage.setItem('dk-lang', 'ar-test'); }

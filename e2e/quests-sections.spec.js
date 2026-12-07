@@ -270,6 +270,8 @@ test('enfant: quêtes groupées, « Terminées (n) » dépliée jusqu\'à 3 puis
 test('enfant: confirmation sans animation si prefers-reduced-motion, en anglais via t()', async ({ page, request }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const f = await newFamily(request, fam => { fam.children[0].tasks = [task('Tidy up', 10, 5), task('Read', 10, 5)]; }, { lang: 'en' });
+  // tâche 3 (langues): un nouvel enfant suit la langue du système (auto); on lui donne l'anglais explicitement
+  expect((await api(request, 'setLanguage', { language: 'en', childId: f.family.children[0].id }, f.token)).status).toBe(200);
   await childLogin(page, f);
   await rows(page, 'daily').first().click();
   await settle(page);

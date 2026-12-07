@@ -1,5 +1,5 @@
 /* Organic — design-system tokens and component classes. This file is the source of truth for the system's look; retune it here and see readme.md. */
-@import url('https://fonts.googleapis.com/css2?family=Caprasimo:wght@400&family=Figtree:wght@400;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Caprasimo:wght@400&family=Figtree:wght@400;600;700&family=Noto+Sans+Arabic:wght@400;600;700&display=swap');
 
 :root {
   /* Valeurs de repli = thème Clair + accent Terracotta de public/themes.js (source de vérité);
@@ -77,6 +77,13 @@
   --shadow-md: 0 3px 10px rgba(120,70,50,.14);
   --shadow-lg: 0 12px 32px rgba(120,70,50,.2);
 }
+/* Arabe: Caprasimo et Figtree n'ont pas de glyphes arabes → police de repli (texte latin inchangé, glyphes arabes en
+   Noto Sans Arabic, téléchargée seulement si la page en affiche grâce à unicode-range). */
+:root:lang(ar) {
+  --font-heading: "Caprasimo", "Noto Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif;
+  --font-body: "Figtree", "Noto Sans Arabic", "Segoe UI", Tahoma, system-ui, sans-serif;
+}
+
 /* contrôles natifs (listes, dates, heures, nombres, barres de défilement) en sombre */
 :root[data-mode="dark"] { color-scheme: dark; }
 select.input option { background: var(--color-surface); color: var(--color-text); }

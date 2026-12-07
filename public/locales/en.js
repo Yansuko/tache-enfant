@@ -2,6 +2,12 @@
 I18n.register('en', {
   'ui.lang.fr': 'Français',
   'ui.lang.en': 'English',
+  'ui.lang.es': 'Español',
+  'ui.lang.ar': 'العربية',
+  'ui.lang.de': 'Deutsch',
+  'ui.lang.it': 'Italiano',
+  'ui.lang.pt': 'Português',
+  'ui.lang.auto': 'Automatic (system language)',
   'ui.common.ok': 'OK',
   'ui.common.cancel': 'Cancel',
   'ui.common.save': 'Save',

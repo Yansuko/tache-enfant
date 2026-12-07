@@ -2,7 +2,7 @@
 
 // Textes propres au service worker (bouton, notification sans contenu) traduits: langue jointe au push par le serveur,
 // sinon celle enregistrée par la page (message SET_LANG, conservée dans le cache), sinon fr.
-try { importScripts('/i18n.js', '/locales/fr.js', '/locales/en.js'); } catch (e) { console.error('[SW] i18n indisponible', e); }
+try { importScripts('/i18n.js', ...['fr', 'en', 'es', 'ar', 'de', 'it', 'pt'].map(c => `/locales/${c}.js`)); } catch (e) { console.error('[SW] i18n indisponible', e); }
 const tr = (key, lang, fallback) => (globalThis.I18n ? I18n.t(key, null, lang) : fallback);
 const LANG_URL = '/__dk-lang';
 let swLang = null;

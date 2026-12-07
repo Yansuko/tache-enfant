@@ -9,6 +9,11 @@ import '../public/levels.js'; // globalThis.Levels (même calcul des niveaux que
 import '../public/i18n.js';  // globalThis.I18n (mêmes traductions que le navigateur)
 import '../public/locales/fr.js';
 import '../public/locales/en.js';
+import '../public/locales/es.js';
+import '../public/locales/ar.js';
+import '../public/locales/de.js';
+import '../public/locales/it.js';
+import '../public/locales/pt.js';
 
 let emailSender = null;
 export function setEmailSender(fn) { emailSender = fn; }
@@ -217,8 +222,14 @@ const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 // Erreur par clé (api.*): le texte est traduit à l'envoi par handleApi, dans la langue de la requête ({error, code}).
 const err = (status, code, params = {}) => ({ status, body: { code }, tr: params });
 const tr = (m, lang) => (Array.isArray(m) ? I18n.t(m[0], m[1], lang) : m);   // [clé, paramètres] → texte
-// Langue d'un code reçu (X-Lang, profil): langue du registre la plus proche, repli fr.
-const langOf = code => I18n.detect(typeof code === 'string' && code ? [code] : []);
+// Langue du registre la plus proche d'un code reçu (X-Lang, profil: « ar-EG » → ar), sinon undefined (« auto », inconnu).
+const matchLang = code => (typeof code === 'string' && code ? I18n.match(code) : undefined);
+const langOf = code => matchLang(code) ?? 'fr';
+// Profil (compte ou enfant): language = 'auto' (ou absente: profils d'avant) suit la langue du système de l'appareil,
+// mémorisée par le serveur dans detectedLanguage; sinon choix explicite. Langue d'un profil: explicite, sinon détectée.
+const isAuto = l => l == null || l === 'auto';
+const ownLang = p => matchLang(p?.language) ?? matchLang(p?.detectedLanguage);
+const profileLang = p => ownLang(p) ?? 'fr';
 
 export function newFamily(name, owner, lang = 'fr') {
   const t = k => I18n.t(k, null, lang);
@@ -435,12 +446,12 @@ async function stateFor(store, email) {
       // Skip if store error
     }
   }
-  return { me: { email: acc.email, name: acc.name, appearance: acc.appearance, language: acc.language }, families };
+  return { me: { email: acc.email, name: acc.name, appearance: acc.appearance, language: acc.language, detectedLanguage: acc.detectedLanguage }, families };
 }
 
 /* ── actions ── */
 
-async function signup(store, secret, b, lang, asked) {
+async function signup(store, secret, b, lang) {
   const email = String(b.email || '').toLowerCase(), password = b.password, name = (b.name || '').trim(), familyName = (b.familyName || '').trim();
   if (!email || !password || !name || !familyName) return err(400, 'api.signup.fieldsRequired');
   if (!EMAIL_RE.test(email)) return err(400, 'api.email.invalid');
@@ -471,8 +482,8 @@ async function signup(store, secret, b, lang, asked) {
     updatedAt: Date.now()
   });
   await updateFamilyNameIndex(store, fam.name, fam.id);
-  // langue du profil: celle de l'interface d'inscription (X-Lang) si elle est au registre, sinon aucune (repli fr)
-  await store.set('account:' + email, { email, name, ...hashPassword(password), familyIds: [fam.id, ...pending], ...(I18n.known(asked) ? { language: asked } : {}) });
+  // nouveau profil: langue du système (auto); la langue détectée est notée par route() après l'inscription
+  await store.set('account:' + email, { email, name, ...hashPassword(password), familyIds: [fam.id, ...pending], language: 'auto' });
   if (pending.length) await store.del('invite:' + email);
 
   // Log activity
@@ -526,7 +537,7 @@ async function resetPassword(store, secret, b, lang) {
     const code = crypto.randomInt(0, 1000000).toString().padStart(6, '0');
     resetCodes[email] = { code, expiresAt: Date.now() + 15 * 60 * 1000 };
     const isDevMode = !inProduction;
-    const mailLang = acc.language ? langOf(acc.language) : lang;   // langue du compte, sinon celle de la demande
+    const mailLang = ownLang(acc) ?? lang;   // langue du compte, sinon celle de la demande
     if (emailSender) await emailSender({
       to: email,
       subject: I18n.t('mail.reset.subject', null, mailLang),
@@ -763,8 +774,8 @@ async function saveFamily(store, email, b) {
 
   // ponytail: task completion merge — preserve server's done=true state if incoming is stale (done=false or no completedAt).
   // This prevents devices with stale cached data from undoing validated tasks.
-  // enfant ajouté par un parent: il prend la langue de son créateur (notifications/e-mails dans la bonne langue)
-  const creatorLang = isParent ? (await store.get('account:' + email))?.language : undefined;
+  // enfant ajouté par un parent: en auto, langue de son créateur en attendant sa première connexion (push, e-mails)
+  const creatorLang = isParent ? ownLang(await store.get('account:' + email)) : undefined;
   const mergedChildren = (inc.children || []).map(incChild => {
     // Find matching server child by ID or name
     const serverChild = cur.children?.find(sc =>
@@ -784,10 +795,13 @@ async function saveFamily(store, email, b) {
     delete incChild.xpBase; delete incChild.goldBase;
     // apparence: écrite seulement par setAppearance (une copie périmée ou forgée ne l'écrase pas)
     if (serverChild?.appearance) incChild.appearance = serverChild.appearance; else delete incChild.appearance;
-    // langue: écrite seulement par setLanguage (même règle)
+    // langue: écrite seulement par setLanguage, langue détectée seulement par le serveur (même règle)
     if (serverChild?.language) incChild.language = serverChild.language;
-    else if (!serverChild && I18n.known(creatorLang)) incChild.language = creatorLang;
+    else if (!serverChild) incChild.language = 'auto';
     else delete incChild.language;
+    if (serverChild?.detectedLanguage) incChild.detectedLanguage = serverChild.detectedLanguage;
+    else if (!serverChild && creatorLang) incChild.detectedLanguage = creatorLang;
+    else delete incChild.detectedLanguage;
     // tableau de niveaux: écrit seulement par setLevelCosts (même règle)
     if (serverChild?.levelCosts) incChild.levelCosts = serverChild.levelCosts; else delete incChild.levelCosts;
 
@@ -1179,7 +1193,7 @@ async function invite(store, email, b, lang) {
   if (acc) { if (!acc.familyIds.includes(fid)) { acc.familyIds.push(fid); await store.set('account:' + inv, acc); } }
   else { const p = (await store.get('invite:' + inv)) || []; if (!p.includes(fid)) { p.push(fid); await store.set('invite:' + inv, p); } }
   // langue de l'invité s'il a un compte (repli fr), sinon celle de l'invitant (repli: langue de la requête)
-  const mailLang = acc ? langOf(acc.language) : langOf(inviter?.language || lang);
+  const mailLang = acc ? profileLang(acc) : ownLang(inviter) ?? langOf(lang);
   const p = { family: fam.name, inviter: inviter?.name || email };
   if (emailSender) { await emailSender({ to: inv, subject: I18n.t('mail.invite.subject', p, mailLang), body: I18n.t('mail.invite.body', p, mailLang) }); }
 
@@ -1240,11 +1254,11 @@ async function setAppearance(store, email, b) {
   if (!appearance) return err(400, 'api.appearance.invalid');
   return setProfile(store, email, b.childId, 'appearance', appearance);
 }
-// Langue d'un profil: forme seulement (code BCP 47 simple), l'existence de la langue n'est pas vérifiée.
+// Langue d'un profil: 'auto' ou forme seulement (code BCP 47 simple), l'existence de la langue n'est pas vérifiée.
 const LANGUAGE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/;
 async function setLanguage(store, email, b) {
   const language = b.language;
-  if (typeof language !== 'string' || language.length > 12 || !LANGUAGE.test(language)) return err(400, 'api.language.invalid');
+  if (language !== 'auto' && (typeof language !== 'string' || language.length > 12 || !LANGUAGE.test(language))) return err(400, 'api.language.invalid');
   return setProfile(store, email, b.childId, 'language', language);
 }
 // Réglage d'un profil: compte parent (sans childId), enfant de sa famille (parent), soi-même (enfant).
@@ -1779,15 +1793,34 @@ export async function sendPush(store, familyId, payload, opts = {}) {
   if (dead.size) await store.set('push:' + familyId, all.filter(s => !dead.has(s.subscription.endpoint)));
   return { sent, removed: dead.size };
 }
-// Langue du profil lié à un e-mail: enfant (children[].language de sa famille) ou compte parent; repli fr.
+// Langue du profil lié à un e-mail: enfant (children[] de sa famille) ou compte parent; explicite, sinon détectée, sinon fr.
 async function recipientLang(store, familyId, email) {
   const kid = parseChildEmail(email);
   if (kid) {
     const fam = await store.get('family:' + (kid.familyId || familyId));
     const children = Array.isArray(fam?.children) ? fam.children : Object.values(fam?.children || {});
-    return langOf(children.find(c => c?.name === kid.name)?.language);
+    return profileLang(children.find(c => c?.name === kid.name));
   }
-  return langOf((await store.get('account:' + email))?.language);
+  return profileLang(await store.get('account:' + email));
+}
+// Langue du système de l'appareil (X-Lang-System, sinon X-Lang) notée sur le profil connecté s'il est en auto.
+// Seul le profil du jeton est touché: jamais un autre profil affiché sur un appareil partagé.
+async function noteDetected(store, email, system) {
+  const code = matchLang(system);
+  if (!code || !email) return;
+  const kid = parseChildEmail(email);
+  if (!kid) {
+    const acc = await store.get('account:' + email);
+    if (acc && isAuto(acc.language) && acc.detectedLanguage !== code) await store.set('account:' + email, { ...acc, detectedLanguage: code });
+    return;
+  }
+  const fam = await store.get('family:' + kid.familyId);
+  if (!fam) return;
+  normalizeFamilyData(fam);
+  const c = fam.children.find(x => x?.name === kid.name);
+  if (!c || !isAuto(c.language) || c.detectedLanguage === code) return;
+  c.detectedLanguage = code;
+  await store.set('family:' + kid.familyId, fam);
 }
 async function subscribePush(store, email, b) {
   const fam = await store.get('family:' + b.familyId);
@@ -2099,13 +2132,13 @@ async function getSanctionStats(store, email, b) {
 }
 
 // point d'entrée: les erreurs (clés api.*) sont traduites ici, dans la langue de la requête (X-Lang, repli fr).
-export async function handleApi({ action, token, body = {}, lang }, store) {
+export async function handleApi({ action, token, body = {}, lang, system }, store) {
   const L = langOf(lang);
-  const r = await route({ action, token, body, lang: L, asked: lang }, store);   // asked: X-Lang tel quel
+  const r = await route({ action, token, body, lang: L, system: system || lang }, store);   // system: X-Lang-System, sinon X-Lang tel quel
   if (r?.tr) { r.body.error = I18n.t(r.body.code, r.tr, L); delete r.tr; }
   return r;
 }
-async function route({ action, token, body, lang, asked }, store) {
+async function route({ action, token, body, lang, system }, store) {
   await ensureSeed(store);   // démo partagée créée au premier appel, quel qu'il soit: toujours en français (déterministe)
   const secret = await getSecret(store);
   let email = null;
@@ -2118,11 +2151,15 @@ async function route({ action, token, body, lang, asked }, store) {
       return err(401, 'api.unauthenticated');
     }
   }
+  const note = (who) => noteDetected(store, who, system).catch(e => console.error('[LANG] detectedLanguage:', e.message));
+  if (email) await note(email);
+  // connexion réussie: profil du jeton émis
+  const noted = async r => { if (r?.status === 200 && r.body?.token) await note(verifyToken(r.body.token, secret)); return r; };
   switch (action) {
-    case 'signup': return signup(store, secret, body, lang, asked);
-    case 'login': return login(store, secret, body);
+    case 'signup': return noted(await signup(store, secret, body, lang));
+    case 'login': return noted(await login(store, secret, body));
     case 'reset-password': return resetPassword(store, secret, body, lang);
-    case 'unlockChildDirect': return unlockChildDirect(store, body, secret);
+    case 'unlockChildDirect': return noted(await unlockChildDirect(store, body, secret));
     case 'getTaskStats': {
       const { childId, period = 'week' } = body;
       console.log('[GET-TASK-STATS] childId:', childId, 'period:', period);

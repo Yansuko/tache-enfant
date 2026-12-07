@@ -3,6 +3,8 @@ import { test, expect, settings, settle, newFamily, api, instrument, parentLogin
 // Tâche 5 i18n: menu « Apparence et langue ». Langue du profil (compte parent, enfant) enregistrée par setLanguage,
 // appliquée sans rechargement (<html lang/dir>, titre, textes), recopiée sur l'appareil (dk-lang), relue à la connexion
 // et à la synchro (le profil gagne; profil sans langue → langue de l'appareil, jamais celle du profil précédent).
+// Tâche 3 (langues): les nouveaux profils sont en « auto » (langue du système, option « Automatique » en tête de liste);
+// la langue de l'appareil n'est plus enregistrée comme choix explicite (le serveur note detectedLanguage).
 const BASE = 'http://localhost:3100';
 const mk = async (browser, opts = {}) => {
   const ctx = await browser.newContext({ baseURL: BASE, locale: 'fr-FR', ...opts });
@@ -28,8 +30,8 @@ test('parent: bascule fr ↔ en sans rechargement, enregistrée sur le compte et
   await settings(page, 'Apparence et langue');
   await expect(page.locator('#main')).toContainText('🎨 Apparence et langue');
   const sel = langSelect(page.locator('#ap-self'));
-  await expect(sel.locator('option')).toHaveText(['Français', 'English']);   // noms natifs du registre
-  await expect(sel).toHaveValue('fr');
+  await expect(sel.locator('option')).toHaveText(['Automatique (langue du système)', 'Français', 'English', 'Español', 'العربية', 'Deutsch', 'Italiano', 'Português']);   // noms natifs du registre
+  await expect(sel).toHaveValue('auto');   // profil auto: français du système
   await page.evaluate(() => { window.__noReload = 1; });
 
   await sel.selectOption('en');
@@ -118,8 +120,8 @@ test('enfant: règle sa langue sans toucher à celle du parent', async ({ page, 
   expect((await html(page)).lang).toBe('en');
   await expect(page.locator('nav')).toContainText('Quests');
   expect(await kid(request, f, 'Emma')).toBe('en');
-  expect(await kid(request, f, 'Lucas')).toBeUndefined();
-  expect(await account(request, f)).toBeUndefined();
+  expect(await kid(request, f, 'Lucas')).toBe('auto');
+  expect(await account(request, f)).toBe('auto');
   // une synchro de l'enfant (saveFamily) ne l'efface pas
   await syncCycle(page);
   expect(await kid(request, f, 'Emma')).toBe('en');
@@ -138,7 +140,8 @@ test('parent: règle la langue d\'un enfant sans changer la sienne; l\'enfant la
   await expect(langSelect(box)).toHaveValue('en');
   expect((await html(page)).lang).toBe('fr');                              // le parent garde la sienne
   expect(await kid(request, f, 'Lucas')).toBe('en');
-  expect(await account(request, f)).toBe('fr');                            // enregistrée à la connexion (langue de l'appareil)
+  expect(await account(request, f)).toBe('auto');                          // la sienne: auto (langue de l'appareil détectée)
+  expect((await api(request, 'me', {}, f.token)).body.me.detectedLanguage).toBe('fr');
   await page.getByRole('button', { name: 'Enregistrer les enfants' }).click();
   await settle(page);
   expect(await kid(request, f, 'Lucas')).toBe('en');
@@ -150,7 +153,7 @@ test('parent: règle la langue d\'un enfant sans changer la sienne; l\'enfant la
   await C.ctx.close();
 });
 
-test('inscription en anglais (en-GB): la langue est enregistrée sur le compte', async ({ browser, request }) => {
+test('inscription en anglais (en-GB): compte en auto, anglais retenu comme langue détectée', async ({ browser, request }) => {
   const C = await mk(browser, { locale: 'en-GB' });
   await instrument(C.page);
   await C.page.goto('/');
@@ -164,13 +167,13 @@ test('inscription en anglais (en-GB): la langue est enregistrée sur le compte',
   await expect(C.page.locator('.topbar')).toContainText('Smiths');
   await settle(C.page);
   const token = (await api(request, 'login', { email, password: 'test123' })).body.token;
-  expect((await api(request, 'me', {}, token)).body.me.language).toBe('en');
+  expect((await api(request, 'me', {}, token)).body.me).toMatchObject({ language: 'auto', detectedLanguage: 'en' });
   await C.ctx.close();
 });
 
-test('compte existant sans langue: celle de l\'appareil est enregistrée à la connexion, une seule fois, sans écraser', async ({ browser, request }) => {
+test('compte en auto: la langue de l\'appareil n\'est pas enregistrée comme choix (detectedLanguage seulement); une langue explicite n\'est jamais écrasée', async ({ browser, request }) => {
   const f = await newFamily(request);
-  expect(await account(request, f)).toBeUndefined();
+  expect(await account(request, f)).toBe('auto');
   const C = await mk(browser, { locale: 'en-GB' });
   const calls = [];
   C.page.on('request', r => { if (r.url().endsWith('/api') && r.postDataJSON()?.action === 'setLanguage') calls.push(r.postDataJSON()); });
@@ -181,9 +184,12 @@ test('compte existant sans langue: celle de l\'appareil est enregistrée à la c
   await C.page.getByRole('button', { name: 'Log in' }).click();
   await settle(C.page);
   await syncCycle(C.page);
-  await expect.poll(() => account(request, f)).toBe('en');
-  expect(calls).toEqual([{ action: 'setLanguage', language: 'en' }]);
-  // langue existante: jamais écrasée par celle d'un autre appareil
+  await expect.poll(async () => (await api(request, 'me', {}, f.token)).body.me.detectedLanguage).toBe('en');
+  expect(calls).toEqual([]);
+  expect(await account(request, f)).toBe('auto');
+  expect((await html(C.page)).lang).toBe('en');
+  // langue explicite: jamais écrasée par celle d'un autre appareil
+  expect((await api(request, 'setLanguage', { language: 'en' }, f.token)).status).toBe(200);
   const D = await mk(browser, { locale: 'fr-FR' });
   await parentLogin(D.page, f);
   await syncCycle(D.page);
