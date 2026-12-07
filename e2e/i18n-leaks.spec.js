@@ -35,7 +35,7 @@ const fixture = fam => {
   emma.tasks = [
     task('Tidy your room', 10, 5),
     task('Read for 20 minutes', 15, 5, { done: true }),
-    task('Lay the table', 5, 2, { done: true, completedAt: T0 - DAY }),
+    task('Lay the table', 5, 2, { done: true, completedAt: T0 - 60 * 1000 }),
     task('Swimming', 20, 10, { frequency: 'weekly' }),
     task('Pack your school bag', 5, 2, { frequency: 'weekly' }),
     task('Bake a cake', 10, 5, { frequency: 'monthly' }),
