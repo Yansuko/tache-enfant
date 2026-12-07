@@ -2,6 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { JSDOM, VirtualConsole } from 'jsdom';
 import { readFileSync } from 'node:fs';
+import '../public/levels.js';   // globalThis.Levels, utilisé par level() (self-check)
 import '../public/grades.js';   // globalThis.Grades, utilisé par on20()
 import '../public/i18n.js';     // globalThis.I18n + dictionnaires (scripts externes non chargés par jsdom)
 import '../public/locales/fr.js';
@@ -110,7 +111,7 @@ beforeEach(async () => {
   vc.on('jsdomError', e => errors.push(String(e.stack || e)));
   dom = new JSDOM(HTML, {
     url: 'http://localhost/', runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: vc,
-    beforeParse(win) { win.fetch = fetchMock; win.Chart = function () {}; win.Grades = globalThis.Grades; win.I18n = globalThis.I18n; win.Ux = globalThis.Ux; win.localStorage.setItem('dk-lang', 'fr'); },
+    beforeParse(win) { win.fetch = fetchMock; win.Chart = function () {}; win.Grades = globalThis.Grades; win.I18n = globalThis.I18n; win.Ux = globalThis.Ux; win.Levels = globalThis.Levels; win.localStorage.setItem('dk-lang', 'fr'); },
   });
   w = dom.window;
   await flush();

@@ -4,7 +4,7 @@ import { test, expect, newFamily, me, api, parentLogin, settle, syncCycle, setti
 // UX v2, tâche 1: barre parent à 5 onglets et page Réglages en rubriques (blocs de l'ancien Famille/Enfants repris tels quels).
 test.beforeEach(async ({ page }) => { await page.clock.install(); });
 
-const RUBRIQUES = ['Apparence et langue', 'Notifications', 'Compte', 'Famille', 'Enfants', 'Barème des appréciations'];
+const RUBRIQUES = ['Apparence et langue', 'Notifications', 'Compte', 'Famille', 'Enfants', 'Barème des appréciations', 'Niveaux'];
 const navIds = page => page.locator('nav button').evaluateAll(bs => bs.map(b => b.dataset.tab));
 const noOverflow = page => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 

@@ -352,8 +352,10 @@ function applyLanguage(code, rerender = true) {
 }
 
 const today = () => new Date().toLocaleDateString('fr-CA');
-const LVL_XP = 100;
-const level = xp => Math.floor(xp / LVL_XP) + 1;
+// Niveaux: tableau de l'enfant > défaut de la famille > 100 XP par niveau (public/levels.js); l'XP reste le total cumulé
+const levelCosts = c => Levels.costsFor(c, state?.levelDefault);
+const levelProgress = c => Levels.progress(c?.xp || 0, levelCosts(c));
+const level = c => levelProgress(c).level;
 // ponytail: barème fixe 16+/20 → 50 XP + 10 or, 12+ → 30 XP + 5 or, sinon 10 XP de participation ; rendre configurable si demandé
 function gradeReward(note) {
   const n = parseFloat(String(note).replace(',', '.'));
@@ -846,7 +848,8 @@ async function persistFamily() {
         gradeScale: res.family.gradeScale !== undefined ? res.family.gradeScale : state.gradeScale,
         updatedAt: res.family.updatedAt,
         day: res.family.day,
-        dailyBonus: res.family.dailyBonus
+        dailyBonus: res.family.dailyBonus,
+        levelDefault: res.family.levelDefault   // défaut de niveaux de la famille (calculé par le serveur)
       };
       // Modifications locales faites pendant l'envoi (ex. ajout puis suppression rapide): rejouées sur la réponse,
       // sinon elle les écrase et la boucle renvoie l'ancien état au serveur (l'élément supprimé revient).
@@ -912,6 +915,7 @@ function taskRow(task, i, small) {
 
 function screenAccueil() {
   const c = child();
+  const lp = levelProgress(c);
   return `
   <div style="padding:22px 20px 4px;display:flex;align-items:flex-start;justify-content:space-between">
     <div>
@@ -922,11 +926,11 @@ function screenAccueil() {
   </div>
   <div style="margin:12px 20px 0;padding:12px 16px;border-radius:var(--radius-lg);background:var(--tint-accent-2);display:flex;flex-direction:column;gap:6px">
     <div style="display:flex;align-items:baseline;justify-content:space-between">
-      <span style="font-family:var(--font-heading);font-size:16px;color:var(--color-accent-2-800)">${esc(t('ui.home.level', { level: level(c.xp) }))}</span>
-      <span style="font-size:12px;color:var(--color-accent-2-800)">${c.xp % LVL_XP}/${LVL_XP} XP</span>
+      <span style="font-family:var(--font-heading);font-size:16px;color:var(--color-accent-2-800)">${esc(t('ui.home.level', { level: lp.level }))}</span>
+      <span style="font-size:12px;color:var(--color-accent-2-800)">${lp.into}/${lp.need} XP</span>
     </div>
     <div style="height:8px;border-radius:999px;background:color-mix(in srgb, var(--color-accent-2-500) 30%, transparent);overflow:hidden">
-      <div style="height:100%;width:${(c.xp % LVL_XP) / LVL_XP * 100}%;background:var(--color-accent-2-600);border-radius:999px"></div>
+      <div style="height:100%;width:${lp.pct}%;background:var(--color-accent-2-600);border-radius:999px"></div>
     </div>
   </div>
   ${(() => {
@@ -1045,7 +1049,7 @@ function screenNotes() {
 function screenRecompenses() {
   if (state) normalizeFamilyData(state);
   const c = child();
-  const lv = level(c.xp);
+  const lv = level(c);
   // Defensive: ensure requests is an array
   let requests = state.requests;
   if (requests && typeof requests === 'object' && !Array.isArray(requests)) {
@@ -1573,7 +1577,7 @@ function screenEnfants() {
       <div class="task-icon">🧒</div>
       <div style="flex:1 1 140px">
         <div class="card-title" style="font-size:15px" dir="auto">${esc(c.name)}</div>
-        <span class="tag tag-accent-2" style="margin-top:4px">${esc(t('ui.children.level', { level: level(c.xp), xp: c.xp }))}</span>
+        <span class="tag tag-accent-2" style="margin-top:4px">${esc(t('ui.children.level', { level: level(c), xp: c.xp }))}</span>
         <span class="tag tag-accent" style="margin-top:4px;margin-inline-start:6px">🪙 ${c.gold}</span>
         <span class="tag ${c.pin ? 'tag-neutral' : 'tag-accent'}" style="margin-top:4px;margin-inline-start:6px">${esc(t(c.pin ? 'ui.children.pinSet' : 'ui.children.pinToCreate'))}</span>
       </div>
@@ -1789,6 +1793,59 @@ function scaleBlock() {
     </div>
   </div>`;
 }
+// ── Réglages > Niveaux: tableau de coûts par enfant (setLevelCosts). Brouillon local par enfant, créé à la
+// première saisie (sinon le tableau enregistré, à jour à la synchro), conservé au re-rendu jusqu'à « Enregistrer ».
+let lvDrafts = {}, lvErr = null, lvMsg = null;   // lvErr/lvMsg: { key, … } de l'enfant concerné
+const lvKey = c => c.id || c.name;
+const lvFresh = c => ({ rows: levelCosts(c).map(String), start: '', step: '' });
+const lvDraft = (c, create) => lvDrafts[lvKey(c)] || (create ? (lvDrafts[lvKey(c)] = lvFresh(c)) : lvFresh(c));
+const lvParse = v => (String(v).trim() === '' ? NaN : Number(v));
+// XP totale pour atteindre chaque niveau (null dès qu'une ligne est invalide)
+const lvTotals = rows => { let sum = 0; return rows.map(v => (sum = sum === null || Levels.validate([lvParse(v)]).length ? null : sum + lvParse(v))); };
+const lvTotalText = n => (n === null ? t('ui.levels.totalNone') : t('ui.levels.total', { xp: n }));
+const lvRowText = i => t('ui.levels.row', { from: i + 1, to: i + 2 });
+function levelsBlock() {
+  const c = child();
+  if (!c) return `<p class="text-muted" style="margin:10px 20px">${esc(t('ui.children.none'))}</p>`;
+  const key = lvKey(c), d = lvDraft(c), totals = lvTotals(d.rows), lp = levelProgress(c);
+  const err = lvErr?.key === key ? lvErr : null, msg = lvMsg?.key === key ? lvMsg.text : '';
+  const bad = new Set((err?.list || []).filter(e => e.code === 'value').map(e => e.index));
+  const source = c.levelCosts ? 'ui.levels.sourceOwn' : Levels.validate(state.levelDefault).length ? 'ui.levels.sourceDefault' : 'ui.levels.sourceFamily';
+  return `
+  <div style="padding:0 20px">${childSeg()}</div>
+  <div style="padding:10px 20px 0;display:flex;flex-direction:column;gap:8px" class="lv" data-lv-key="${esc(key)}">
+    <div class="card elev-sm" style="gap:6px">
+      <p id="lv-status" style="margin:0;font-size:16px;overflow-wrap:anywhere">${esc(t(source, { name: c.name }))} ${esc(t('ui.levels.current', { level: lp.level, xp: c.xp || 0 }))}</p>
+      <p class="text-muted" style="font-size:13px;margin:0">${esc(t('ui.levels.help'))}</p>
+    </div>
+    <div class="card elev-sm" style="gap:8px">
+      <div class="card-title" style="font-size:16px">${esc(t('ui.levels.genTitle'))}</div>
+      <p class="text-muted" style="font-size:13px;margin:0">${esc(t('ui.levels.genHelp'))}</p>
+      <div class="lv-gen">
+        <div class="field" style="margin:0"><label for="lv-start">${esc(t('ui.levels.start'))}</label><input class="input" id="lv-start" type="number" inputmode="numeric" min="1" max="100000" step="1" value="${esc(d.start)}"></div>
+        <div class="field" style="margin:0"><label for="lv-step">${esc(t('ui.levels.step'))}</label><input class="input" id="lv-step" type="number" inputmode="numeric" min="0" max="100000" step="1" value="${esc(d.step)}"></div>
+      </div>
+      <button class="btn btn-secondary btn-block" data-action="lv-apply">${esc(t('ui.levels.apply'))}</button>
+    </div>
+    <div class="card elev-sm" style="gap:8px">
+      <div class="card-title" style="font-size:16px">${esc(t('ui.levels.tableTitle'))}</div>
+      <p class="text-muted" style="font-size:13px;margin:0">${esc(t('ui.levels.tableHelp'))}</p>
+      ${d.rows.map((v, i) => `
+      <div class="lv-row">
+        <div class="lv-head"><label for="lv-cost-${i}">${flipArrows(esc(lvRowText(i)))}</label><span class="lv-cum text-muted">${esc(lvTotalText(totals[i]))}</span></div>
+        <div class="lv-line">
+          <input class="input lv-cost" id="lv-cost-${i}" data-i="${i}" type="number" inputmode="numeric" min="1" max="100000" step="1" value="${esc(v)}"${bad.has(i) ? ' aria-invalid="true" aria-describedby="lv-error"' : ''}>
+          <button class="btn btn-icon btn-ghost" data-action="lv-del" data-i="${i}" aria-label="${esc(t('ui.levels.delete', { row: lvRowText(i) }))}"${d.rows.length < 2 ? ' disabled' : ''}>✕</button>
+        </div>
+      </div>`).join('')}
+      <button class="btn btn-ghost btn-block" data-action="lv-add"${d.rows.length >= 99 ? ' disabled' : ''}>${esc(t('ui.levels.add'))}</button>
+      ${err ? `<div id="lv-error" role="alert" class="lv-error">${err.texts.map(x => `<p style="margin:0">${flipArrows(esc(x))}</p>`).join('')}</div>` : ''}
+      ${msg ? `<p id="lv-msg" role="status" style="margin:0;font-size:16px">${esc(msg)}</p>` : ''}
+      <button class="btn btn-primary btn-block" data-action="lv-save">${esc(t('ui.levels.save'))}</button>
+      <button class="btn btn-secondary btn-block" data-action="lv-reset">${esc(t('ui.levels.reset'))}</button>
+    </div>
+  </div>`;
+}
 // ── Réglages: liste de rubriques, une page par rubrique (blocs de l'ancien écran Famille et de l'ancien onglet Enfants) ──
 let settingsSection = '';   // rubrique ouverte ('' = liste): état client, conservé au re-rendu et à la synchro
 let settingsFrom = '';      // rubrique quittée par « retour »: le focus revient sur sa ligne
@@ -1859,6 +1916,7 @@ const SETTINGS = [   // [id, clé du titre, contenu]
   }],
   ['children', 'ui.settings.children', screenEnfants],
   ['scale', 'ui.settings.scale', scaleBlock],
+  ['levels', 'ui.settings.levels', levelsBlock],
 ];
 function screenReglages() {
   if (state) normalizeFamilyData(state);
@@ -2648,9 +2706,9 @@ const ACTIONS = {
           const m = eventMult(c);
           task.xpEarned = Events.applyMult(req.xp, m.xpMult);
           task.goldEarned = Events.applyMult(req.gold, m.goldMult);
-          const oldLevel = level(c.xp || 0);
+          const oldLevel = level(c);
           c.xp = (c.xp || 0) + task.xpEarned;
-          const newLevel = level(c.xp);
+          const newLevel = level(c);
           c.gold = (c.gold || 0) + task.goldEarned + Math.max(0, newLevel - oldLevel) * 50;
           console.log(`[APPROVE] After: task.done=${task.done}, completedAt=${task.completedAt}`);
           maybeAwardDailyBonus(c);
@@ -2832,6 +2890,38 @@ const ACTIONS = {
     render();
   },
   'del-reward': el => { state.rewards.splice(+el.dataset.i, 1); },
+  'lv-apply': () => {
+    const c = child(), d = lvDraft(c, true), start = lvParse(d.start), step = lvParse(d.step);
+    lvMsg = null;
+    const ok = Number.isInteger(start) && start >= 1 && start <= 100000 && Number.isInteger(step) && step >= 0 && step <= 100000;
+    if (!ok) { lvErr = { key: lvKey(c), list: [], texts: [t('ui.levels.errGen')] }; return; }
+    lvErr = null;
+    d.rows = Levels.generate({ start, step, count: d.rows.length > 1 ? d.rows.length : 20 }).map(String);
+  },
+  'lv-add': () => { const d = lvDraft(child(), true); if (d.rows.length < 99) d.rows.push(d.rows.at(-1) || '100'); },
+  'lv-del': el => { const d = lvDraft(child(), true); if (d.rows.length > 1) d.rows.splice(+el.dataset.i, 1); },
+  'lv-save': async () => {
+    const c = child(), key = lvKey(c), costs = lvDraft(c).rows.map(lvParse), list = Levels.validate(costs);
+    lvMsg = null;
+    if (list.length) {
+      lvErr = { key, list, texts: list.map(e => (e.code === 'list' ? t('ui.levels.errList') : t('ui.levels.errValue', { row: lvRowText(e.index) }))) };
+      return;
+    }
+    try {
+      const res = await api('setLevelCosts', { childId: c.id, costs, familyId: state.id });
+      c.levelCosts = res.levelCosts;
+      delete lvDrafts[key]; lvErr = null; lvMsg = { key, text: t('ui.levels.saved') };
+    } catch (e) { lvErr = { key, list: [], texts: [t('ui.levels.saveFailed', { error: e })] }; }
+  },
+  'lv-reset': async () => {
+    const c = child(), key = lvKey(c);
+    lvMsg = null;
+    try {
+      await api('setLevelCosts', { childId: c.id, costs: null, familyId: state.id });
+      delete c.levelCosts;
+      delete lvDrafts[key]; lvErr = null; lvMsg = { key, text: t('ui.levels.resetDone') };
+    } catch (e) { lvErr = { key, list: [], texts: [t('ui.levels.saveFailed', { error: e })] }; }
+  },
   'add-scale-row': () => { scaleDraft = [...readScale(), { labels: [], value: '' }]; },
   'del-scale-row': el => { scaleDraft = readScale(); scaleDraft.splice(+el.dataset.i, 1); },
   'ap-mode': el => changeAppearance(el.closest('[data-ap]').dataset.ap, { mode: el.dataset.v }),
@@ -3224,7 +3314,7 @@ const ACTIONS = {
     }
   },
 };
-const SERVER_ACTIONS = new Set(['ap-mode', 'ap-accent', 'ap-toggle', 'ap-child', 'ap-paris', 'ap-locate', 'login', 'signup', 'unlockParent', 'auth-toggle', 'logout', 'switch-family', 'add-family', 'delete-family', 'invite-adult', 'remove-adult', 'set-auth', 'unlock-child', 'unlock-child-direct', 'submit-pin', 'cancel-pin', 'show-reset-password', 'reset-password-step1', 'reset-password-step2', 'set-stats-select-child', 'set-stats-period', 'toggle-task', 'remind-task', 'enable-push', 'install-app', 'approve-task', 'reject-task', 'approve', 'refuse', 'change-password', 'settings-open', 'settings-back']);
+const SERVER_ACTIONS = new Set(['ap-mode', 'ap-accent', 'ap-toggle', 'ap-child', 'ap-paris', 'ap-locate', 'login', 'signup', 'unlockParent', 'auth-toggle', 'logout', 'switch-family', 'add-family', 'delete-family', 'invite-adult', 'remove-adult', 'set-auth', 'unlock-child', 'unlock-child-direct', 'submit-pin', 'cancel-pin', 'show-reset-password', 'reset-password-step1', 'reset-password-step2', 'set-stats-select-child', 'set-stats-period', 'toggle-task', 'remind-task', 'enable-push', 'install-app', 'approve-task', 'reject-task', 'approve', 'refuse', 'change-password', 'settings-open', 'settings-back', 'lv-apply', 'lv-add', 'lv-del', 'lv-save', 'lv-reset']);
 
 function celebrate(text) {
   const stars = ['⭐', '🎉', '✨', '💫', '🌟'];
@@ -3274,7 +3364,7 @@ document.body.addEventListener('click', async e => {
   if (!state) return;
   normalizeFamilyData(state);
   const c0 = state.children[state.activeChild];
-  const lvl0 = c0 ? level(c0.xp) : 1;
+  const lvl0 = c0 ? level(c0) : 1;
   const bonus0 = c0 ? c0.dailyBonusDay : null;
   await Promise.resolve(fn(el));
   state.activeChild = Math.max(0, Math.min(state.activeChild, state.children.length - 1));
@@ -3283,7 +3373,7 @@ document.body.addEventListener('click', async e => {
   if (state.role === 'enfant' && c) {
     const bonus = dailyBonusOf(c);
     if (c.dailyBonusDay === state.day && bonus0 !== state.day) celebrate(esc(t('ui.celebrate.mission', { xp: bonus.xp })));
-    else if (level(c.xp) > lvl0) celebrate(esc(t('ui.celebrate.level', { level: level(c.xp) })));
+    else if (level(c) > lvl0) celebrate(esc(t('ui.celebrate.level', { level: level(c) })));
   }
   await save(); render();
 });
@@ -3402,6 +3492,18 @@ document.body.addEventListener('click', e => {
     paintQuestGroups(); input.focus();
   }
 });
+// Réglages > Niveaux: la saisie alimente le brouillon de l'enfant (conservé au re-rendu) et l'aperçu des totaux
+document.body.addEventListener('input', e => {
+  const box = e.target.closest?.('.lv'), c = box && state?.children.find(x => lvKey(x) === box.dataset.lvKey);
+  if (!c) return;
+  const d = lvDraft(c, true);
+  if (e.target.id === 'lv-start') d.start = e.target.value;
+  else if (e.target.id === 'lv-step') d.step = e.target.value;
+  else if (e.target.matches('.lv-cost')) {
+    d.rows[+e.target.dataset.i] = e.target.value;
+    lvTotals(d.rows).forEach((n, i) => { const el = box.querySelectorAll('.lv-cum')[i]; if (el) el.textContent = lvTotalText(n); });
+  }
+});
 document.body.addEventListener('input', e => {
   if (e.target.id !== 'quest-search') return;
   questQuery = e.target.value;
@@ -3453,7 +3555,7 @@ document.body.addEventListener('keydown', e => {
 /* self-check (fonctions pures) */
 console.assert(gradeReward('16').xp === 50 && gradeReward('13,5').gold === 5 && gradeReward('8').gold === 0, 'gradeReward barème');
 console.assert(gradeReward('25') === null && gradeReward('abc') === null, 'gradeReward validation');
-console.assert(level(0) === 1 && level(99) === 1 && level(230) === 3, 'level');
+console.assert(level({ xp: 0 }) === 1 && level({ xp: 99 }) === 1 && level({ xp: 230 }) === 3 && level({ xp: 230, levelCosts: [50] }) === 5, 'level');
 console.assert(nextReward(128, [{ cost: 50 }, { cost: 80 }, { cost: 150 }]).cost === 150, 'nextReward');
 console.assert(esc('<b>&"') === '&lt;b&gt;&amp;&quot;', 'esc');
 console.assert((() => { const saved = state; const c = { tasks: [{ daily: true, done: true, completedAt: 1 }, { daily: true, done: true, completedAt: 1 }], xp: 0, gold: 0 }; state = { children: [c], activeChild: 0, day: 'D', dailyBonus: { xp: 30, gold: 15 } }; maybeAwardDailyBonus(); const first = c.dailyBonusDay === 'D' && c.xp === 30 && c.gold === 15; maybeAwardDailyBonus(); const once = c.xp === 30; state = saved; return first && once; })(), 'bonus mission une fois par jour');
@@ -3915,7 +4017,9 @@ setInterval(async () => {
           }
 
           // Update all data fields
+          const kid = state.role === 'enfant' && child(), lvBefore = kid && level(kid);
           state.children = serverFamily.children || state.children;
+          state.levelDefault = serverFamily.levelDefault;
           state.rewards = serverFamily.rewards || state.rewards;
           state.requests = serverFamily.requests || state.requests;
           state.gradeRequests = serverFamily.gradeRequests || state.gradeRequests;
@@ -3928,6 +4032,8 @@ setInterval(async () => {
           if (!scaleDirty) state.gradeScale = serverFamily.gradeScale || state.gradeScale;
           state.updatedAt = serverFamily.updatedAt;
           normalizeFamilyData(state);
+          const kidNow = kid && state.children.find(c => c.id === kid.id);   // niveau monté (quête validée, tableau moins cher)
+          if (kidNow && level(kidNow) > lvBefore) celebrate(esc(t('ui.celebrate.level', { level: level(kidNow) })));
           syncAppearance();   // apparence changée sur un autre appareil (même si le rendu est différé)
           syncLanguage();
           lastSyncedSig = stateSig();
