@@ -269,6 +269,7 @@ I18n.register('fr', {
   'api.serverError': 'Erreur serveur : {message}',
   'api.unknownAction': 'Action inconnue : {action}',
   'api.language.invalid': 'Langue invalide.',
+  'api.levels.invalid': 'Tableau de niveaux invalide: de 1 à 99 niveaux, chacun de 1 à 100 000 XP.',
   'api.reset.codeSent': 'Code envoyé',
   'api.reset.passwordChanged': 'Password changé',
 

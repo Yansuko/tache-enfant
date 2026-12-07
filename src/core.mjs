@@ -5,6 +5,7 @@ import { reminderPayload, pendingTasks, dueReminders, cleanReminders } from './r
 import { franceOffsetMs, dateToISO, parisClock } from './paris-time.mjs';
 import '../public/shop.js';   // globalThis.Shop (même prix effectif que le navigateur)
 import '../public/grades.js'; // globalThis.Grades (même lecture des notes que le navigateur)
+import '../public/levels.js'; // globalThis.Levels (même calcul des niveaux que le navigateur)
 import '../public/i18n.js';  // globalThis.I18n (mêmes traductions que le navigateur)
 import '../public/locales/fr.js';
 import '../public/locales/en.js';
@@ -363,7 +364,12 @@ async function ensureSeed(store, lang = 'fr') {
 async function withNames(store, fam) {
   const memberInfo = {};
   for (const m of fam.members) { const a = await store.get('account:' + m); memberInfo[m] = a ? a.name : null; }
-  return { ...fam, memberInfo };
+  return { ...fam, memberInfo, ...await levelDefaultOf(store, fam.id) };
+}
+// Défaut de la famille (page admin, `levelConfig:<id>` cumulatif) converti en coûts; absent sans configuration.
+async function levelDefaultOf(store, familyId) {
+  const costs = Levels.fromCumulative((await store.get('levelConfig:' + familyId))?.levels);
+  return costs ? { levelDefault: costs } : {};
 }
 // Limitation des tentatives (anti force brute): après AUTH_MAX_ATTEMPTS échecs (8 par défaut) sur un même identifiant
 // (e-mail, famille+enfant), il est bloqué AUTH_LOCK_MS (15 min par défaut). Une réussite remet le compteur à zéro.
@@ -719,7 +725,7 @@ async function saveFamily(store, email, b) {
   }
   // owner / members / id restent maîtrisés par le serveur : un membre ne peut pas s'auto-promouvoir
   const merged = { ...inc, id: cur.id, owner: cur.owner, members: cur.members };
-  delete merged.memberInfo; delete merged.role; delete merged.tab; delete merged.activeChild;
+  delete merged.memberInfo; delete merged.role; delete merged.tab; delete merged.activeChild; delete merged.levelDefault;
   // Rappels: seul un parent les modifie, fusion par id; `lastSent` reste celui du serveur.
   // Un id absent de la liste reçue n'est PAS supprimé (client périmé): seule `remindersDeleted: [ids]` supprime.
   merged.reminders = cur.reminders || [];
@@ -782,6 +788,8 @@ async function saveFamily(store, email, b) {
     if (serverChild?.language) incChild.language = serverChild.language;
     else if (!serverChild && I18n.known(creatorLang)) incChild.language = creatorLang;
     else delete incChild.language;
+    // tableau de niveaux: écrit seulement par setLevelCosts (même règle)
+    if (serverChild?.levelCosts) incChild.levelCosts = serverChild.levelCosts; else delete incChild.levelCosts;
 
     if (!serverChild || !serverChild.tasks || !incChild.tasks) {
       return incChild; // No merge needed, return incoming as-is
@@ -1051,6 +1059,7 @@ async function saveFamily(store, email, b) {
   // Return the merged data directly without reloading from storage
   merged.memberInfo = {};
   for (const m of merged.members) { const a = await store.get('account:' + m); merged.memberInfo[m] = a ? a.name : null; }
+  Object.assign(merged, await levelDefaultOf(store, merged.id));
 
   // Log what we're returning to frontend
   console.log(`[SAVEFAMILY-RETURN-GRADES-${saveId}] Returning to frontend - gradeRequests:`, merged.gradeRequests?.length || 0);
@@ -1259,6 +1268,32 @@ async function setProfile(store, email, childId, field, value) {
     return { status: 200, body: { [field]: value } };
   }
   return err(403, 'api.accessDenied');
+}
+
+// Tableau de niveaux d'un enfant (coûts par niveau): parent membre de la famille seulement; null = défaut.
+async function setLevelCosts(store, email, b) {
+  if (parseChildEmail(email)) return err(403, 'api.accessDenied');
+  const costs = b.costs;   // absent ≠ null: refusé par validate
+  if (costs !== null && Levels.validate(costs).length) return err(400, 'api.levels.invalid');
+  const acc = await store.get('account:' + email);
+  if (!acc) return err(403, 'api.accessDenied');
+  if (b.familyId != null) {
+    const fam = await store.get('family:' + b.familyId);
+    if (!fam) return err(404, 'api.family.notFound');
+    if (!fam.members?.includes(email)) return err(403, 'api.accessDenied');
+  }
+  for (const id of b.familyId != null ? [b.familyId] : acc.familyIds || []) {
+    const fam = await store.get('family:' + id);
+    if (!fam?.members?.includes(email)) continue;
+    normalizeFamilyData(fam);
+    const c = fam.children.find(x => x?.id === b.childId);
+    if (!c) continue;
+    if (costs) c.levelCosts = [...costs]; else delete c.levelCosts;
+    await store.set('family:' + id, fam);
+    await logActivity(store, 'setLevelCosts', email, id, `${c.name}: ${costs ? costs.join(',') : 'défaut'}`);
+    return { status: 200, body: { levelCosts: costs } };
+  }
+  return err(404, 'api.child.notFound');
 }
 
 async function unlockChildDirect(store, b, secret) {
@@ -2217,6 +2252,7 @@ async function route({ action, token, body, lang, asked }, store) {
     case 'saveFamily': return saveFamily(store, email, body);
     case 'setAppearance': return setAppearance(store, email, body);
     case 'setLanguage': return setLanguage(store, email, body);
+    case 'setLevelCosts': return setLevelCosts(store, email, body);
     case 'createFamily': return createFamily(store, email, body, lang);
     case 'deleteFamily': return deleteFamily(store, email, body);
     case 'invite': return invite(store, email, body, lang);

@@ -270,6 +270,7 @@ I18n.register('en', {
   'api.serverError': 'Server error: {message}',
   'api.unknownAction': 'Unknown action: {action}',
   'api.language.invalid': 'Invalid language.',
+  'api.levels.invalid': 'Invalid level table: 1 to 99 levels, each costing 1 to 100,000 XP.',
   'api.reset.codeSent': 'Code sent',
   'api.reset.passwordChanged': 'Password changed',
 
