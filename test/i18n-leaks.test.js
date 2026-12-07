@@ -19,11 +19,15 @@ import { setEmailSender } from '../src/core.mjs';
 const FR = /[àâçéèêëîïôûùüÿœæ]|\b(le|la|les|des|du|une|et|pour|avec|ton|ta|tes|vous|aucun|enfant|quête|tâche|boutique|niveau|famille|valider|nouvelle?|bien|tres|assez|configuration|défaut|sans nom|appréciation)\b/i;
 // es/de: accents propres au français et mots français/anglais absents de ces langues (mots communs « no », « gold », « level »… hors liste)
 const FOREIGN_ES_DE = /[àâçèêëîïôûùÿœæ]|\b(les|une|est|pour|avec|dans|vous|ton|tes|aucun|enfants?|quêtes?|tâches?|boutique|niveau|famille|valider|annuler|modifier|enregistrer|ajouter|supprimer|nouvelle?|rappels?|heure|très|assez|défaut|the|and|your|you|with|not|this|that|are|was|have|from|please|delete|cancel|save|add|new|child|children|quests?|grades?|settings|required|invalid|reminders?|pending|approved?|reject(?:ed)?|penalt(?:y|ies)|subject|family|weekly|monthly|wants?|sent|submitted|suggests?|reminder)\b/i;
-const LEAK = { en: FR, es: FOREIGN_ES_DE, de: FOREIGN_ES_DE };
+// it/pt: leurs accents sont aussi français, mots seulement
+const FOREIGN_IT_PT = /\b(les|une|est|pour|avec|dans|vous|ton|tes|aucun|enfants?|quêtes?|tâches?|boutique|niveau|famille|valider|annuler|modifier|enregistrer|ajouter|supprimer|nouvelle?|rappels?|heure|très|assez|défaut|the|and|your|you|with|not|this|that|are|was|have|from|please|delete|cancel|save|add|new|child|children|quests?|grades?|settings|required|invalid|reminders?|pending|approved?|reject(?:ed)?|penalt(?:y|ies)|subject|family|weekly|monthly|wants?|sent|submitted|suggests?|reminder)\b/i;
+const LEAK = { en: FR, es: FOREIGN_ES_DE, de: FOREIGN_ES_DE, it: FOREIGN_IT_PT, pt: FOREIGN_IT_PT };
 // données de test par langue (contenus saisis: ils ne doivent pas être pris pour des reliquats)
 const DATA = {
   en: { dad: 'Dad', t1: 'Make the bed', t2: 'Feed the cat', walk: 'Walk the dog', cake: 'Bake a cake', skate: 'Skateboard', motif: 'Rude words', maths: 'Maths' },
   es: { dad: 'Papá', t1: 'Hacer la cama', t2: 'Dar de comer al gato', walk: 'Pasear al perro', cake: 'Hacer un pastel', skate: 'Patinete', motif: 'Palabrotas', maths: 'Matemáticas' },
+  it: { dad: 'Papà', t1: 'Rifare il letto', t2: 'Dare da mangiare al gatto', walk: 'Portare fuori il cane', cake: 'Fare una torta', skate: 'Monopattino', motif: 'Parolacce', maths: 'Matematica' },
+  pt: { dad: 'Pai', t1: 'Fazer a cama', t2: 'Dar de comer ao gato', walk: 'Passear o cão', cake: 'Fazer um bolo', skate: 'Skate', motif: 'Palavrões', maths: 'Matemática' },
   de: { dad: 'Papa', t1: 'Bett machen', t2: 'Katze füttern', walk: 'Mit dem Hund Gassi gehen', cake: 'Kuchen backen', skate: 'Skateboard', motif: 'Schimpfwörter', maths: 'Mathe' },
 };
 const emails = [];
@@ -41,7 +45,7 @@ const strings = v => typeof v === 'string' ? [v] : v && typeof v === 'object' ? 
 
 beforeEach(() => { sent.length = 0; emails.length = 0; setEmailSender(async m => { emails.push(m); }); });
 
-for (const lang of ['en', 'es', 'de']) describe(`profil ${lang}: aucun texte français (ou anglais pour es/de) produit par le serveur`, () => {
+for (const lang of ['en', 'es', 'de', 'it', 'pt']) describe(`profil ${lang}: aucun texte français (ou anglais pour es/de) produit par le serveur`, () => {
   const D = DATA[lang];
   it('push et e-mails de toutes les actions (quêtes, achats, sanctions, propositions, notes, rappel, invitation, réinitialisation)', async () => {
     const id = ++n, email = `leak${id}${Date.now()}@x.com`, familyName = `Leak${id}x${Date.now() % 100000}`;
@@ -108,7 +112,7 @@ describe('contenus par défaut et page serveur', () => {
     expect(fr.gradeScale ?? null).toBe(null);
   });
 
-  for (const lang of ['es', 'de']) it(`famille créée en ${lang}: contenus par défaut (récompenses, quêtes, sanctions, barème) dans la langue, sans français ni anglais`, async () => {
+  for (const lang of ['es', 'de', 'it', 'pt']) it(`famille créée en ${lang}: contenus par défaut (récompenses, quêtes, sanctions, barème) dans la langue, sans français ni anglais`, async () => {
     const su = await apiL(lang, 'signup', { email: `seed${lang}${Date.now()}@x.com`, password: 'test123', name: DATA[lang].dad, familyName: `Seed${lang}${Date.now() % 100000}` });
     const fam = su.body.families[0];
     const seeds = strings({ rewards: fam.rewards, questList: fam.questList, sanctionsList: fam.sanctionsList });
@@ -132,7 +136,7 @@ describe('contenus par défaut et page serveur', () => {
 
 // Heuristique de reliquats dans les dictionnaires: une valeur identique à l'anglais ou au français n'est tolérée que pour
 // les clés listées ici, chacune JUSTIFIÉE (sigle, marque, emprunt courant, mot identique dans la langue).
-describe('dictionnaires es/de: aucune valeur laissée en anglais ou en français', async () => {
+describe('dictionnaires es/de/it/pt: aucune valeur laissée en anglais ou en français', async () => {
   const I = (await import('../src/core.mjs').then(() => globalThis.I18n));
   const NATIVE = Object.fromEntries(['fr', 'en', 'es', 'ar', 'de', 'it', 'pt'].map(c => [`ui.lang.${c}`, 'nom natif de la langue']));
   const COMMON = {
@@ -160,7 +164,16 @@ describe('dictionnaires es/de: aucune valeur laissée en anglais ou en français
       'ui.levels.start': '« Start (XP) »: mot allemand', 'ui.levels.row': '« Level … → … »: emprunt allemand courant',
       'ui.xs.trend': '« Trend »: mot allemand' },
   };
-  for (const lang of ['es', 'de']) it(`${lang}: valeurs identiques à en/fr uniquement pour les exceptions justifiées`, () => {
+  EXCEPTIONS.it = { ...NATIVE, ...COMMON,
+    'ui.settings.account': '« Account »: emprunt italien courant', 'ui.auth.email': '« Email »: mot italien courant', 'ui.auth.password': '« Password »: mot italien courant',
+    'ui.push.no': '« no »: mot italien identique', 'mail.test.subject': '« Test »: mot italien courant',
+    'ui.day.mon': '« Lun »: abréviation italienne identique', 'ui.day.tue': '« Mar »: abréviation italienne identique',
+    'ui.day.wed': '« Mer »: abréviation italienne identique', 'ui.day.fri': '« Ven »: abréviation italienne identique' };
+  EXCEPTIONS.pt = { ...NATIVE, ...COMMON,
+    'ui.auth.email': '« Email »: mot portugais courant',
+    'ui.levels.total': '« Total: … XP »: mot portugais identique', 'ui.levels.totalNone': '« Total: — »: mot portugais identique',
+    'ui.stats.xpTotal': '« XP total »: sigle XP + « total » portugais' };
+  for (const lang of ['es', 'de', 'it', 'pt']) it(`${lang}: valeurs identiques à en/fr uniquement pour les exceptions justifiées`, () => {
     const d = I.dict(lang), en = I.dict('en'), fr = I.dict('fr');
     const same = Object.keys(d).filter(k => d[k] === en[k] || d[k] === fr[k]);
     const unlisted = same.filter(k => !(k in EXCEPTIONS[lang]));
@@ -169,7 +182,7 @@ describe('dictionnaires es/de: aucune valeur laissée en anglais ou en français
   });
 });
 
-describe('pluriels es/de', async () => {
+describe('pluriels es/de/it/pt', async () => {
   const I = (await import('../src/core.mjs').then(() => globalThis.I18n));
   it('1 / 2 / 0 / grand nombre', () => {
     expect([1, 2, 0].map(n => I.t('ui.parentGrades.count', { n }, 'es'))).toEqual(['1 nota', '2 notas', '0 notas']);
@@ -177,6 +190,15 @@ describe('pluriels es/de', async () => {
     expect([1, 2].map(n => I.t('ui.stats.tasksCount', { n }, 'de'))).toEqual(['1 Aufgabe', '2 Aufgaben']);
     expect([1, 2].map(n => I.t('ui.family.childCount', { n }, 'de'))).toEqual(['1 Kind', '2 Kinder']);
     expect([1, 3].map(n => I.t('ui.quests.group.progress', { n, done: 1 }, 'es'))).toEqual(['1/1 hecha', '1/3 hechas']);
+    expect([1, 2, 0].map(n => I.t('ui.parentGrades.count', { n }, 'it'))).toEqual(['1 voto', '2 voti', '0 voti']);
+    expect(I.t('ui.parentGrades.count', { n: 1000000 }, 'it')).toBe('1000000 di voti');
+    expect([1, 2, 0].map(n => I.t('ui.parentGrades.count', { n }, 'pt'))).toEqual(['1 nota', '2 notas', '0 notas']);
+    expect(I.t('ui.parentGrades.count', { n: 1000000 }, 'pt')).toBe('1000000 de notas');
+    expect([1, 2].map(n => I.t('ui.stats.tasksCount', { n }, 'pt'))).toEqual(['1 tarefa', '2 tarefas']);
+    expect([1, 2].map(n => I.t('ui.stats.tasksCount', { n }, 'it'))).toEqual(['1 attività', '2 attività']);
+    expect([1, 3].map(n => I.t('ui.quests.group.progress', { n, done: 1 }, 'pt'))).toEqual(['1/1 concluída', '1/3 concluídas']);
+    expect([1, 3].map(n => I.t('ui.quests.group.progress', { n, done: 1 }, 'it'))).toEqual(['1/1 completata', '1/3 completate']);
+    expect([1, 2].map(n => I.t('ui.family.childCount', { n }, 'it'))).toEqual(['1 bambino', '2 bambini']);
     expect([1, 5].map(n => I.t('api.tooManyAttempts', { n }, 'es'))).toEqual(['Demasiados intentos. Inténtalo de nuevo en 1 minuto.', 'Demasiados intentos. Inténtalo de nuevo en 5 minutos.']);
   });
 });

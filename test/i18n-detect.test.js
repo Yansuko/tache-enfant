@@ -29,7 +29,7 @@ beforeEach(() => { sent.length = 0; emails.length = 0; setEmailSender(async m =>
 
 // Langues dont le dictionnaire est encore un simple emplacement (tâches 4 à 6): retirer le code une fois traduit,
 // le test de parité ci-dessous s'active alors tout seul.
-const PENDING = ['it', 'pt', 'ar'];
+const PENDING = ['ar'];
 
 describe('registre étendu', () => {
   it('7 langues avec nom natif, sens et format Intl', () => {
@@ -62,9 +62,9 @@ describe('t(): repli langue → en → fr → clé', () => {
     I.register('en', { 'test3.enOnly': 'English only' });
     I.register('fr', { 'test3.enOnly': 'Français', 'test3.frOnly': 'Seulement fr' });
     expect(I.t('test3.enOnly', null, 'de')).toBe('English only');
-    expect(I.t('test3.frOnly', null, 'es')).toBe('Seulement fr');
-    expect(I.t('test3.none', null, 'pt')).toBe('test3.none');
-    expect(I.t('ui.common.cancel', null, 'it')).toBe('Cancel');
+    expect(I.t('test3.frOnly', null, 'ar')).toBe('Seulement fr');
+    expect(I.t('test3.none', null, 'ar')).toBe('test3.none');
+    expect(I.t('ui.common.cancel', null, 'ar')).toBe('Cancel');
     expect(I.t('ui.common.cancel', null, 'fr')).toBe('Annuler');
   });
   it('pluriel choisi selon la règle de la langue demandée, même en repli', () => {
