@@ -29,7 +29,7 @@ beforeEach(() => { sent.length = 0; emails.length = 0; setEmailSender(async m =>
 
 // Langues dont le dictionnaire est encore un simple emplacement (tâches 4 à 6): retirer le code une fois traduit,
 // le test de parité ci-dessous s'active alors tout seul.
-const PENDING = ['es', 'de', 'it', 'pt', 'ar'];
+const PENDING = ['it', 'pt', 'ar'];
 
 describe('registre étendu', () => {
   it('7 langues avec nom natif, sens et format Intl', () => {

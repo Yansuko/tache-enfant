@@ -1742,7 +1742,7 @@ function appearanceBlock(target) {   // target: enfant réglé par un parent, si
   const a = Themes.normalizeAppearance(prof?.appearance || (own ? readAppearance() : null));
   const fam = document.documentElement.dataset.mode === 'dark' ? 'dark' : 'light';
   const pressed = on => `aria-pressed="${on}"`;
-  const lang = window.I18n ? I18n.getLocale() : 'fr', nameOf = x => x.names[lang] || x.names.fr;
+  const lang = window.I18n ? I18n.getLocale() : 'fr', nameOf = x => x.names[lang] || x.names.en || x.names.fr;
   const themeSelect = (family, key, label) => {
     const list = Themes.THEMES.filter(th => th.family === family);
     return list.length < 2 ? '' : `<div class="field" style="margin:0"><label for="ap-${key}-${esc(cid)}">${esc(label)}</label>

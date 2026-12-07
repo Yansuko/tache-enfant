@@ -10,6 +10,14 @@
     { labels: ['a', 'excellent'], value: 18 },
     { labels: ['b', 'good'], value: 15 },
     { labels: ['c', 'fair'], value: 12 },
+  ], es: [
+    { labels: ['mb', 'muy bien'], value: 18 },
+    { labels: ['b', 'bien'], value: 15 },
+    { labels: ['s', 'suficiente'], value: 12 },
+  ], de: [
+    { labels: ['sg', 'sehr gut'], value: 18 },
+    { labels: ['g', 'gut'], value: 15 },
+    { labels: ['b', 'befriedigend'], value: 12 },
   ] };
   const defaultScale = lang => SCALES[String(lang || '').toLowerCase().split('-')[0]] || DEFAULT_SCALE;
   // minuscules, sans accents ni points, espaces compactés, lettres isolées recollées:
