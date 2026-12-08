@@ -347,9 +347,7 @@ test('or par niveau: 200 🪙 et 10 XP par niveau → une quête de 100 XP rappo
   expect(await kidOf(request, f, 'Emma')).toMatchObject({ levelCosts: [10], levelGold: 200 });
   expect((await kidOf(request, f, 'Lucas')).levelGold).toBeUndefined();
 
-  // le bouton radio de l'enfant garde le focus après le choix (saisie en cours: la synchro ne redessine pas); on le quitte
-  await B.page.evaluate(() => document.activeElement?.blur());
-  await syncCycle(B.page);
+  await syncCycle(B.page);                                                   // focus resté sur la pastille de l'enfant
   await expect(goldField(B.page)).toHaveValue('200');
   await expect(B.page.locator('#main')).toContainText('rapporte 200 🪙');
 
@@ -451,3 +449,114 @@ for (const [lang, locale, label, help, bonus] of [
     await ctx.close();
   });
 }
+
+// ── Synchro: un sélecteur focalisé (pastille d'enfant, onglet) ne bloque pas le re-rendu; le focus est conservé;
+// une vraie saisie en cours reste protégée ──
+const mutate = async (request, f, fn) => {
+  const fam = await me(request, f);
+  fn(fam);
+  expect((await api(request, 'saveFamily', { family: fam }, f.token)).status).toBe(200);
+};
+const focusInfo = page => page.evaluate(() => {
+  const a = document.activeElement;
+  return a && a !== document.body ? { tag: a.tagName, id: a.id, name: a.getAttribute('name'), value: a.getAttribute('value'), action: a.dataset.action, child: a.dataset.child, checked: a.checked } : null;
+});
+
+test('synchro: pastille d\'enfant focalisée dans Niveaux, Quêtes et À valider: nouvelles données affichées, focus conservé', async ({ page, request }) => {
+  const f = await newFamily(request, fam => {
+    fam.children[0].tasks = [task('Ranger', 10, 5)];
+  });
+  await parentLogin(page, f);
+  // Niveaux
+  await settings(page, 'Niveaux');
+  await pickChild(page, 'Emma');
+  await settle(page);
+  expect(await focusInfo(page)).toMatchObject({ tag: 'INPUT', name: 'child', value: '0', checked: true });
+  expect((await api(request, 'setLevelCosts', { childId: emma(f.family).id, costs: [40], levelGold: 300 }, f.token)).status).toBe(200);
+  await syncCycle(page);
+  await expect(cost(page, 0)).toHaveValue('40');
+  await expect(goldField(page)).toHaveValue('300');
+  expect(await focusInfo(page)).toMatchObject({ tag: 'INPUT', name: 'child', value: '0', checked: true });
+
+  // Quêtes (sélecteur d'enfant)
+  await tab(page, 'Quêtes');
+  await pickChild(page, 'Emma');
+  await settle(page);
+  expect(await focusInfo(page)).toMatchObject({ name: 'child', value: '0' });
+  await mutate(request, f, fam => { emma(fam).tasks.push(task('Arroser les plantes', 10, 5)); });
+  await syncCycle(page);
+  await expect(page.locator('#main')).toContainText('Arroser les plantes');
+  expect(await focusInfo(page)).toMatchObject({ name: 'child', value: '0' });
+
+  // À valider (pastille d'enfant)
+  await tab(page, 'À valider');
+  await page.locator('.inbox-chip', { hasText: 'Emma' }).click();
+  await settle(page);
+  expect(await focusInfo(page)).toMatchObject({ name: 'inbox-child', value: 'Emma' });
+  await mutate(request, f, fam => {
+    emma(fam).tasks[0].done = true;
+    fam.taskRequests = [pendingReq('tr-sync', 'Emma', 'Ranger', 10, 5)];
+  });
+  await syncCycle(page);
+  await expect(page.locator('#main')).toContainText('Ranger');
+  await expect(page.getByRole('button', { name: 'Valider', exact: true })).toHaveCount(1);
+  expect(await focusInfo(page)).toMatchObject({ name: 'inbox-child', value: 'Emma' });
+});
+
+test('synchro: pastille d\'Historique des notes et onglet de section focalisés: re-rendu fait, focus conservé', async ({ page, request }) => {
+  const g = (id, subject, grade) => ({ id, child: 'Emma', subject, grade, gold: 10, status: 'approved', submittedAt: Date.now(), approvedAt: Date.now() });
+  const f = await newFamily(request, fam => { fam.gradeRequests = [g('g1', 'Maths', '15')]; });
+  await parentLogin(page, f);
+  await tab(page, 'Statistiques');
+  await page.locator('[data-action="grade-filter"][data-child="Emma"]').click();
+  await settle(page);
+  expect(await focusInfo(page)).toMatchObject({ action: 'grade-filter', child: 'Emma' });
+  await mutate(request, f, fam => { fam.gradeRequests.push(g('g2', 'Géographie', '18')); });
+  await syncCycle(page);
+  await expect(page.locator('#grade-history')).toContainText('Géographie');
+  expect(await focusInfo(page)).toMatchObject({ action: 'grade-filter', child: 'Emma' });
+
+  // onglet de section des Quêtes
+  await tab(page, 'Quêtes');
+  await page.getByRole('tab', { name: 'Modèles', exact: true }).click();
+  await settle(page);
+  expect(await focusInfo(page)).toMatchObject({ id: 'qtab-templates' });
+  await mutate(request, f, fam => { emma(fam).tasks.push(task('Plier le linge', 10, 5)); });
+  await syncCycle(page);
+  expect(await focusInfo(page)).toMatchObject({ id: 'qtab-templates' });
+  await page.getByRole('tab', { name: 'Quêtes', exact: true }).click();     // re-rendu fait par la synchro: la quête est là
+  await expect(page.locator('#main')).toContainText('Plier le linge');
+});
+
+test('synchro: une saisie en cours dans Niveaux (champ focalisé ou modifié) n\'est pas écrasée', async ({ page, request }) => {
+  const f = await newFamily(request);
+  await parentLogin(page, f);
+  await settings(page, 'Niveaux');
+  await pickChild(page, 'Emma');
+  await settle(page);
+  await cost(page, 0).fill('33');                                            // focalisé
+  expect((await api(request, 'setLevelCosts', { childId: emma(f.family).id, costs: [40], levelGold: 300 }, f.token)).status).toBe(200);
+  await syncCycle(page);
+  await expect(cost(page, 0)).toHaveValue('33');
+  expect(await focusInfo(page)).toMatchObject({ id: 'lv-cost-0' });
+  await goldField(page).fill('70');
+  await page.locator('[data-action="lv-add"]').focus();                     // focus sur un bouton: le champ modifié protège encore
+  expect((await api(request, 'setLevelCosts', { childId: emma(f.family).id, levelGold: 400 }, f.token)).status).toBe(200);
+  await syncCycle(page);
+  await expect(goldField(page)).toHaveValue('70');
+  await expect(cost(page, 0)).toHaveValue('33');
+});
+
+test('synchro: case cochée d\'un formulaire en cours (jour d\'un rappel) gardée, même sans focus sur un champ texte', async ({ page, request }) => {
+  const f = await newFamily(request, fam => { fam.children[0].tasks = [task('Ranger', 10, 5)]; });
+  await parentLogin(page, f);
+  await tab(page, 'Quêtes');
+  await page.getByRole('tab', { name: 'Rappels', exact: true }).click();
+  await settle(page);
+  const day = page.locator('input[name="rem-day"]').nth(2);
+  await day.check();
+  await page.locator('[data-action="add-reminder"]').focus();
+  await mutate(request, f, fam => { emma(fam).tasks.push(task('Arroser', 10, 5)); });
+  await syncCycle(page);
+  await expect(day).toBeChecked();
+});

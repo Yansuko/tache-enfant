@@ -2428,7 +2428,29 @@ function setNav(html) {
 }
 
 let langRenderPending = false;
+// Champ de saisie réel (texte, nombre, liste déroulante, zone de texte, contenteditable): seul lui, focalisé ou modifié,
+// protège une saisie en cours. Un bouton, un lien, une pastille ou un radio de sélecteur n'en est pas un.
+const TEXT_FIELD = 'textarea, select, [contenteditable]:not([contenteditable="false"]), input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=reset]):not([type=range]):not([type=color]):not([type=file]):not([type=image])';
+// Focus clavier conservé au re-rendu: sélecteur de l'élément équivalent (id, sinon data-action/données/name/value)
+const FOCUS_ATTRS = ['data-action', 'data-section', 'data-child', 'data-i', 'data-id', 'data-tab', 'data-xs-tab', 'name', 'value'];
+function focusKey() {
+  const a = document.activeElement;
+  if (!a || a === document.body || a.matches(TEXT_FIELD)) return null;   // un champ de saisie garde son propre comportement
+  if (a.id) return '#' + CSS.escape(a.id);
+  const attrs = FOCUS_ATTRS.filter(n => a.hasAttribute(n));
+  return attrs.length ? a.tagName.toLowerCase() + attrs.map(n => `[${n}="${CSS.escape(a.getAttribute(n))}"]`).join('') : null;
+}
+function restoreFocus(key) {
+  const a = document.activeElement;
+  if (!key || (a && a !== document.body && a.isConnected)) return;
+  document.querySelector(key)?.focus({ preventScroll: true });
+}
 function render() {
+  const focus = focusKey();
+  renderScreen();
+  restoreFocus(focus);
+}
+function renderScreen() {
   langRenderPending = false;
   keepDrafts();
   console.log('[RENDER] Called - me:', !!me, 'families:', families.length, 'state:', !!state);
@@ -3979,9 +4001,11 @@ registerServiceWorker();
 // Autorefresh: une synchronisation (envoi des changements puis récupération) toutes les 10 s
 // Saisie en cours dans un formulaire: render() effacerait les champs non focalisés
 function editingForm() {
-  const formEl = e => e && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.tagName) && document.getElementById('main')?.contains(e);
-  return formEl(document.activeElement) ||
-    [...document.querySelectorAll('#main input:not([type=checkbox]):not([type=radio]), #main textarea')].some(e => e.value !== '' && e.value !== e.defaultValue);
+  const a = document.activeElement;
+  return !!(a?.matches(TEXT_FIELD) && document.getElementById('main')?.contains(a)) ||
+    [...document.querySelectorAll('#main input, #main textarea')].some(e => e.matches(TEXT_FIELD) && e.value !== '' && e.value !== e.defaultValue) ||
+    // cases à cocher d'un formulaire en cours (jours d'un rappel, enfants d'un événement ou d'une récompense)
+    [...document.querySelectorAll('#main input[type=checkbox][name]')].some(e => e.checked !== e.defaultChecked);
 }
 // rendu différé par un changement de langue pendant une saisie: fait dès que la saisie se termine
 document.addEventListener('focusout', () => setTimeout(() => { if (langRenderPending && !editingForm()) render(); }));
