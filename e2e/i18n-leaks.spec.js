@@ -26,8 +26,14 @@ const FR_EN_WORDS_ES_DE = /\b(les|une|est|pour|avec|dans|vous|ton|tes|aucun|aucu
 // it/pt (« password » est aussi italien, hors liste): leurs accents (à è ì ò ù, â ê ô ç ã õ) sont aussi français: détection par mots seulement (français et anglais absents de ces langues)
 const FR_CHARS_IT_PT = /(?!)/;
 const FR_EN_WORDS_IT_PT = /\b(les|une|est|pour|avec|dans|vous|ton|tes|aucun|aucune|enfants?|quêtes?|tâches?|boutique|niveau|famille|valider|refuser|annuler|modifier|enregistrer|ajouter|supprimer|nouveau|nouvelle|rappels?|heure|très|assez|défaut|semaine|mois|jours?|couleur|thème|langue|sécurité|compte|propriétaire|invité|the|and|your|you|with|not|this|that|are|was|have|from|please|delete|cancel|save|add|new|child|children|quests?|grades?|settings|required|invalid|loading|reminders?|events|pending|approve|approved|reject|rejected|penalt(?:y|ies)|subject|average|family|frequency|weekly|monthly|search|edit|next|locked|log ?in|log ?out|to review|to do|done)\b/i;
-const frenchIn = (page, [chars_, words_] = [FR_CHARS.source, FR_WORDS.source]) => page.evaluate(([c, w]) => {
-  const chars = new RegExp(c, 'i'), words = new RegExp(w, 'i');
+// ar (tâche 6): toute lettre latine est un reliquat, hors sigle XP, marque, données saisies par le test (prénoms
+// Emma/Lucas — en capitales par CSS —, nom « Parent », famille Fam…, adresses e-mail, saisies « abc »/« zzz », détail
+// « network » du toast simulé, identifiants de démonstration) et noms natifs des langues
+const LATIN_AR = /[A-Za-zÀ-ÖØ-öø-ÿ]/;
+const NONE = /(?!)/;
+const AR_OK = /\S+@\S+|\bXP\b|DailyKids( Quest)?( IV)?|\b(Emma|Lucas|Parent|abc|zzz|network|demo)\b|\bFam\d+x\d+\b/gi;
+const frenchIn = (page, [chars_, words_, strip_] = [FR_CHARS.source, FR_WORDS.source]) => page.evaluate(([c, w, st]) => {
+  const chars = new RegExp(c, 'i'), words = new RegExp(w, 'i'), strip = st ? new RegExp(st, 'gi') : null;
   const texts = [document.title, ...document.body.innerText.split('\n')];
   for (const el of document.querySelectorAll('[aria-label], [title], [placeholder], [alt]')) {
     if (!el.getClientRects().length) continue;
@@ -38,8 +44,8 @@ const frenchIn = (page, [chars_, words_] = [FR_CHARS.source, FR_WORDS.source]) =
   for (const el of document.querySelectorAll('input:not([type=password]):not([type=hidden]):not([type=radio]):not([type=checkbox]), textarea')) if (el.getClientRects().length) texts.push(el.value);
   for (const s of document.querySelectorAll('svg title, svg text')) texts.push(s.textContent);
   const natives = [...Object.values(I18n.LOCALES).map(l => l.name), 'DailyKids Quest IV'];   // noms natifs des langues et marque
-  return texts.map(s => s.trim()).filter(s => s && !natives.includes(s) && (chars.test(s) || words.test(s)));
-}, [chars_, words_]);
+  return texts.map(s => s.trim()).filter(s => s && !natives.includes(s)).filter(s => { const v = strip ? s.replace(strip, '') : s; return chars.test(v) || words.test(v); });
+}, [chars_, words_, strip_]);
 const frenchText = s => FR_CHARS.test(s) || FR_WORDS.test(s);
 
 // débordements: texte coupé dans un contrôle (bouton, onglet, pastille…) ou page plus large que l'écran
@@ -73,6 +79,9 @@ const DATA = {
   es: { locale: 'es-ES', q: ['Ordenar tu cuarto', 'Leer 20 minutos', 'Poner la mesa', 'Natación', 'Preparar la mochila', 'Hacer un pastel', 'Limpiar el garaje', 'Regar las plantas'], bin: 'Sacar la basura', search: 'limpiar',
     motif: 'Palabrotas', brush: 'Lavarse los dientes', event: 'Vacaciones', rw: ['Pizza', 'Bici', 'Consola', 'Cine'], pq: 'Lavar el coche', pr: 'Ir a la piscina', px: 'Trampolín',
     subj: ['Matemáticas', 'Inglés', 'Historia', 'Ciencias'], g3: 'B', gradeKid: 'Ciencias' },
+  ar: { locale: 'ar-EG', q: ['ترتيب غرفتك', 'القراءة 20 دقيقة', 'تجهيز المائدة', 'السباحة', 'تحضير الحقيبة المدرسية', 'خَبز كعكة', 'تنظيف المرأب', 'سقي النباتات'], bin: 'إخراج القمامة', search: 'تنظيف',
+    motif: 'كلمات نابية', brush: 'تنظيف الأسنان', event: 'العطلة', rw: ['بيتزا', 'دراجة', 'جهاز ألعاب', 'سينما'], pq: 'غسل السيارة', pr: 'المسبح', px: 'ترامبولين',
+    subj: ['الرياضيات', 'الإنجليزية', 'التاريخ', 'العلوم'], g3: 'جيد', gradeKid: 'العلوم' },
   de: { locale: 'de-DE', q: ['Zimmer aufräumen', '20 Minuten lesen', 'Tisch decken', 'Schwimmen', 'Schulranzen packen', 'Kuchen backen', 'Garage aufräumen', 'Pflanzen gießen'], bin: 'Müll rausbringen', search: 'garage',
     motif: 'Schimpfwörter', brush: 'Zähne putzen', event: 'Ferien', rw: ['Pizza', 'Fahrrad', 'Konsole', 'Kino'], pq: 'Auto waschen', pr: 'Schwimmbad', px: 'Trampolin',
     subj: ['Mathe', 'Englisch', 'Geschichte', 'Naturkunde'], g3: 'G', gradeKid: 'Naturkunde' },
@@ -132,15 +141,15 @@ const T = (p, key) => p.evaluate(k => t(k), key);
 const NAMES = { en: 'en', es: 'es', de: 'de' };
 
 // (langue, largeur): en 375 px seulement; es et de aussi à 320 px
-const RUNS = [['en', 375], ['es', 375], ['es', 320], ['de', 375], ['de', 320], ['it', 375], ['it', 320], ['pt', 375], ['pt', 320]];
-const DETECT = { es: [FR_CHARS_ES_DE, FR_EN_WORDS_ES_DE], de: [FR_CHARS_ES_DE, FR_EN_WORDS_ES_DE], it: [FR_CHARS_IT_PT, FR_EN_WORDS_IT_PT], pt: [FR_CHARS_IT_PT, FR_EN_WORDS_IT_PT] };
+const RUNS = [['en', 375], ['es', 375], ['es', 320], ['de', 375], ['de', 320], ['it', 375], ['it', 320], ['pt', 375], ['pt', 320], ['ar', 375], ['ar', 320]];
+const DETECT = { es: [FR_CHARS_ES_DE, FR_EN_WORDS_ES_DE], de: [FR_CHARS_ES_DE, FR_EN_WORDS_ES_DE], it: [FR_CHARS_IT_PT, FR_EN_WORDS_IT_PT], pt: [FR_CHARS_IT_PT, FR_EN_WORDS_IT_PT], ar: [LATIN_AR, NONE, AR_OK] };
 for (const [lang, width] of RUNS) for (const [label, scheme] of [['light', 'light'], ['dark', 'dark']]) {
   test(`${DATA[lang].locale} ${label}: aucun reliquat d'une autre langue, contraste, champs et textes contenus sur tous les écrans (${width} px)`, async ({ browser, request }) => {
     test.setTimeout(300000);
     const D = DATA[lang], isEn = lang === 'en', dir = isEn ? OUT : OUT_I18N, prefix = isEn ? 'en' : `${lang}-${width}`;
     fs.mkdirSync(dir, { recursive: true });
     const detect = isEn ? p => frenchIn(p) : p => frenchIn(p, DETECT[lang].map(r => r.source));
-    const foreign = isEn ? frenchText : s => DETECT[lang].some(r => r.test(s));
+    const foreign = isEn ? frenchText : s => { const [c, w, st] = DETECT[lang], v = st ? s.replace(st, '') : s; return c.test(v) || w.test(v); };
     const opts = { baseURL: 'http://localhost:3100', viewport: { width, height: width === 320 ? 640 : 812 }, colorScheme: scheme, locale: D.locale, hasTouch: true };
     const leaks = [], contrast = [], overflow = [], clipped = [], dialogs = [], errors = [];
     const open = async () => {

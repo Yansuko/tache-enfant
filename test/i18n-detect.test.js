@@ -29,7 +29,7 @@ beforeEach(() => { sent.length = 0; emails.length = 0; setEmailSender(async m =>
 
 // Langues dont le dictionnaire est encore un simple emplacement (tâches 4 à 6): retirer le code une fois traduit,
 // le test de parité ci-dessous s'active alors tout seul.
-const PENDING = ['ar'];
+const PENDING = [];
 
 describe('registre étendu', () => {
   it('7 langues avec nom natif, sens et format Intl', () => {
@@ -64,8 +64,10 @@ describe('t(): repli langue → en → fr → clé', () => {
     expect(I.t('test3.enOnly', null, 'de')).toBe('English only');
     expect(I.t('test3.frOnly', null, 'ar')).toBe('Seulement fr');
     expect(I.t('test3.none', null, 'ar')).toBe('test3.none');
-    expect(I.t('ui.common.cancel', null, 'ar')).toBe('Cancel');
-    expect(I.t('ui.common.cancel', null, 'fr')).toBe('Annuler');
+    I.register('en', { 'test3.both': 'Cancel' });   // toutes les langues sont traduites: clé de test absente de ar
+    I.register('fr', { 'test3.both': 'Annuler' });
+    expect(I.t('test3.both', null, 'ar')).toBe('Cancel');
+    expect(I.t('test3.both', null, 'fr')).toBe('Annuler');
   });
   it('pluriel choisi selon la règle de la langue demandée, même en repli', () => {
     I.register('en', { 'test3.n_one': 'one {n}', 'test3.n_two': 'two {n}', 'test3.n_other': 'other {n}' });
@@ -114,9 +116,9 @@ describe('serveur: profils « auto » et langue détectée', () => {
     expect((await meOf(C.token)).me.detectedLanguage).toBeUndefined();
   });
 
-  it('X-Lang ar-EG ne casse rien: erreurs en repli anglais, requêtes normales', async () => {
+  it('X-Lang ar-EG ne casse rien: erreurs en arabe (dictionnaire complet depuis la tâche 6), requêtes normales', async () => {
     const r = await apiH({ 'X-Lang': 'ar-EG' }, 'login', { email: 'nobody@x.com', password: 'bad' });
-    expect(r.body).toEqual({ error: 'Incorrect email or password.', code: 'api.login.failed' });
+    expect(r.body).toEqual({ error: 'البريد الإلكتروني أو كلمة المرور غير صحيحة.', code: 'api.login.failed' });
     const P = await newParent('arx');
     expect((await apiH({ 'X-Lang': 'ar-EG' }, 'me', {}, P.token)).status).toBe(200);
     expect((await apiH({ 'X-Lang': 'zh-Hant' }, 'me', {}, P.token)).status).toBe(200);

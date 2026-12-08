@@ -21,13 +21,16 @@ const FR = /[àâçéèêëîïôûùüÿœæ]|\b(le|la|les|des|du|une|et|pour|a
 const FOREIGN_ES_DE = /[àâçèêëîïôûùÿœæ]|\b(les|une|est|pour|avec|dans|vous|ton|tes|aucun|enfants?|quêtes?|tâches?|boutique|niveau|famille|valider|annuler|modifier|enregistrer|ajouter|supprimer|nouvelle?|rappels?|heure|très|assez|défaut|the|and|your|you|with|not|this|that|are|was|have|from|please|delete|cancel|save|add|new|child|children|quests?|grades?|settings|required|invalid|reminders?|pending|approved?|reject(?:ed)?|penalt(?:y|ies)|subject|family|weekly|monthly|wants?|sent|submitted|suggests?|reminder)\b/i;
 // it/pt: leurs accents sont aussi français, mots seulement
 const FOREIGN_IT_PT = /\b(les|une|est|pour|avec|dans|vous|ton|tes|aucun|enfants?|quêtes?|tâches?|boutique|niveau|famille|valider|annuler|modifier|enregistrer|ajouter|supprimer|nouvelle?|rappels?|heure|très|assez|défaut|the|and|your|you|with|not|this|that|are|was|have|from|please|delete|cancel|save|add|new|child|children|quests?|grades?|settings|required|invalid|reminders?|pending|approved?|reject(?:ed)?|penalt(?:y|ies)|subject|family|weekly|monthly|wants?|sent|submitted|suggests?|reminder)\b/i;
-const LEAK = { en: FR, es: FOREIGN_ES_DE, de: FOREIGN_ES_DE, it: FOREIGN_IT_PT, pt: FOREIGN_IT_PT };
+// ar: aucune lettre latine hors sigle XP, marque, prénom/famille saisis par le test (Emma, Leak…/Seed…), adresses et liens
+const LATIN_AR = { test: s => /[A-Za-zÀ-ÖØ-öø-ÿ]/.test(String(s).replace(/\bXP\b|DailyKids( Quest)?( IV)?|\bEmma\b|\b(Leak|Seed)\w*|\S+@\S+|https?:\/\/\S+|\b(BREVO_API_KEY|EMAIL_FROM)\b/g, '')) };
+const LEAK = { en: FR, es: FOREIGN_ES_DE, de: FOREIGN_ES_DE, it: FOREIGN_IT_PT, pt: FOREIGN_IT_PT, ar: LATIN_AR };
 // données de test par langue (contenus saisis: ils ne doivent pas être pris pour des reliquats)
 const DATA = {
   en: { dad: 'Dad', t1: 'Make the bed', t2: 'Feed the cat', walk: 'Walk the dog', cake: 'Bake a cake', skate: 'Skateboard', motif: 'Rude words', maths: 'Maths' },
   es: { dad: 'Papá', t1: 'Hacer la cama', t2: 'Dar de comer al gato', walk: 'Pasear al perro', cake: 'Hacer un pastel', skate: 'Patinete', motif: 'Palabrotas', maths: 'Matemáticas' },
   it: { dad: 'Papà', t1: 'Rifare il letto', t2: 'Dare da mangiare al gatto', walk: 'Portare fuori il cane', cake: 'Fare una torta', skate: 'Monopattino', motif: 'Parolacce', maths: 'Matematica' },
   pt: { dad: 'Pai', t1: 'Fazer a cama', t2: 'Dar de comer ao gato', walk: 'Passear o cão', cake: 'Fazer um bolo', skate: 'Skate', motif: 'Palavrões', maths: 'Matemática' },
+  ar: { dad: 'بابا', t1: 'ترتيب السرير', t2: 'إطعام القطة', walk: 'تنزيه الكلب', cake: 'خَبز كعكة', skate: 'لوح تزلج', motif: 'كلمات نابية', maths: 'الرياضيات' },
   de: { dad: 'Papa', t1: 'Bett machen', t2: 'Katze füttern', walk: 'Mit dem Hund Gassi gehen', cake: 'Kuchen backen', skate: 'Skateboard', motif: 'Schimpfwörter', maths: 'Mathe' },
 };
 const emails = [];
@@ -45,7 +48,7 @@ const strings = v => typeof v === 'string' ? [v] : v && typeof v === 'object' ? 
 
 beforeEach(() => { sent.length = 0; emails.length = 0; setEmailSender(async m => { emails.push(m); }); });
 
-for (const lang of ['en', 'es', 'de', 'it', 'pt']) describe(`profil ${lang}: aucun texte français (ou anglais pour es/de) produit par le serveur`, () => {
+for (const lang of ['en', 'es', 'de', 'it', 'pt', 'ar']) describe(`profil ${lang}: aucun texte français (ou anglais pour es/de) produit par le serveur`, () => {
   const D = DATA[lang];
   it('push et e-mails de toutes les actions (quêtes, achats, sanctions, propositions, notes, rappel, invitation, réinitialisation)', async () => {
     const id = ++n, email = `leak${id}${Date.now()}@x.com`, familyName = `Leak${id}x${Date.now() % 100000}`;
@@ -112,7 +115,7 @@ describe('contenus par défaut et page serveur', () => {
     expect(fr.gradeScale ?? null).toBe(null);
   });
 
-  for (const lang of ['es', 'de', 'it', 'pt']) it(`famille créée en ${lang}: contenus par défaut (récompenses, quêtes, sanctions, barème) dans la langue, sans français ni anglais`, async () => {
+  for (const lang of ['es', 'de', 'it', 'pt', 'ar']) it(`famille créée en ${lang}: contenus par défaut (récompenses, quêtes, sanctions, barème) dans la langue, sans français ni anglais`, async () => {
     const su = await apiL(lang, 'signup', { email: `seed${lang}${Date.now()}@x.com`, password: 'test123', name: DATA[lang].dad, familyName: `Seed${lang}${Date.now() % 100000}` });
     const fam = su.body.families[0];
     const seeds = strings({ rewards: fam.rewards, questList: fam.questList, sanctionsList: fam.sanctionsList });
@@ -200,5 +203,61 @@ describe('pluriels es/de/it/pt', async () => {
     expect([1, 3].map(n => I.t('ui.quests.group.progress', { n, done: 1 }, 'it'))).toEqual(['1/1 completata', '1/3 completate']);
     expect([1, 2].map(n => I.t('ui.family.childCount', { n }, 'it'))).toEqual(['1 bambino', '2 bambini']);
     expect([1, 5].map(n => I.t('api.tooManyAttempts', { n }, 'es'))).toEqual(['Demasiados intentos. Inténtalo de nuevo en 1 minuto.', 'Demasiados intentos. Inténtalo de nuevo en 5 minutos.']);
+  });
+});
+
+// Tâche 6 (arabe): aucune lettre latine dans les phrases arabes, hors exceptions justifiées (sigle XP, marque,
+// noms natifs, noms techniques de paramètres/variables, exemples d'adresses, noms de produits Apple).
+describe('dictionnaire ar: pas de lettres latines résiduelles', async () => {
+  const I = (await import('../src/core.mjs').then(() => globalThis.I18n));
+  const OK = /\{\w+\}|\bXP\b|DailyKids( Quest)?( IV)?/g;   // paramètres, sigle, marque
+  const EXCEPTIONS = {
+    ...Object.fromEntries(['fr', 'en', 'es', 'de', 'it', 'pt'].map(c => [`ui.lang.${c}`, 'nom natif de la langue'])),
+    'ui.auth.emailPlaceholder': 'exemple d\'adresse e-mail', 'ui.family.invitePlaceholder': 'exemple d\'adresse e-mail',
+    'ui.authParent.demo': 'identifiants de démonstration (donnée technique)',
+    'ui.install.iosHelp': 'nom de produit Safari', 'ui.push.iosSafari': 'nom de produit Safari',
+    'ui.push.iosUnsupported': 'noms de produits iPhone, iOS, Safari', 'ui.push.detail': 'nom d\'API technique PushManager',
+    'api.admin.noEmailSender': 'variables d\'environnement BREVO_API_KEY / EMAIL_FROM',
+    'api.childId.required': 'nom de paramètre technique childId', 'api.familyId.required': 'nom de paramètre technique familyId',
+    'api.level.configRequired': 'nom de paramètre technique levelConfig', 'api.push.endpointRequired': 'nom de paramètre technique endpoint',
+    'api.notify.titleRequired': 'nom de paramètre technique title',
+    'api.stats.badEnd': 'paramètre endDate et format YYYY-MM-DD', 'api.stats.badStart': 'paramètre startDate et format YYYY-MM-DD',
+    'api.stats.badRange': 'paramètres startDate/endDate',
+  };
+  it('toutes les valeurs sans lettres latines (hors exceptions), toutes les valeurs en écriture arabe', () => {
+    const d = I.dict('ar');
+    const latin = Object.keys(d).filter(k => /[A-Za-zÀ-ÖØ-öø-ÿ]/.test(d[k].replace(OK, '')));
+    expect(latin.filter(k => !(k in EXCEPTIONS)), 'lettres latines non justifiées').toEqual([]);
+    expect(Object.keys(EXCEPTIONS).filter(k => !latin.includes(k)), 'exceptions périmées').toEqual([]);
+    const noArabic = Object.keys(d).filter(k => !/[؀-ۿ]/.test(d[k]) && !k.startsWith('ui.lang.'));
+    expect(noArabic.sort()).toEqual(['api.raw', 'ui.app.title', 'ui.auth.emailPlaceholder', 'ui.event.xpMult', 'ui.family.invitePlaceholder', 'ui.stats.na', 'ui.xs.pointTitle'].sort());
+  });
+  it('ponctuation arabe: pas de virgule, point-virgule ni point d\'interrogation latins entre mots arabes', () => {
+    const d = I.dict('ar');
+    expect(Object.keys(d).filter(k => /[؀-ۿ]\s*[,;?]/.test(d[k]))).toEqual([]);
+  });
+});
+
+describe('pluriels ar (6 formes CLDR) et isolation bidirectionnelle des valeurs', async () => {
+  const I = (await import('../src/core.mjs').then(() => globalThis.I18n));
+  const G = globalThis.Grades;
+  it('0 / 1 / 2 / 3-10 / 11-99 / 100+', () => {
+    expect([0, 1, 2, 3, 11, 100].map(n => I.t('ui.parentGrades.count', { n }, 'ar'))).toEqual(['لا علامات', 'علامة واحدة', 'علامتان', '3 علامات', '11 علامة', '100 علامة']);
+    expect([0, 1, 2, 5, 25, 102].map(n => I.t('ui.family.childCount', { n }, 'ar'))).toEqual(['لا أطفال', 'طفل واحد', 'طفلان', '5 أطفال', '25 طفلًا', '102 طفل']);
+    expect([1, 2, 10, 12].map(n => I.t('ui.stats.tasksCount', { n }, 'ar'))).toEqual(['مهمة واحدة', 'مهمتان', '10 مهام', '12 مهمة']);
+    expect(I.t('api.tooManyAttempts', { n: 2 }, 'ar')).toBe('محاولات كثيرة جدًا. أعد المحاولة بعد دقيقتين.');
+    expect(I.t('ui.quests.group.progress', { done: 1, n: 3 }, 'ar')).toBe('1/3 منجزة');   // nombres non isolés: « 1/3 » garde son ordre
+  });
+  it('valeurs textuelles isolées (FSI…PDI) dans une phrase droite-à-gauche, jamais en ltr ni pour les nombres', () => {
+    expect(I.t('ui.lock.hello', { name: 'Emma' }, 'ar')).toBe('مرحبًا ⁨Emma⁩!');
+    expect(I.t('push.reward.request', { child: 'Emma', name: 'Pizza!', cost: 10 }, 'ar')).toBe('🎁 يطلب ⁨Emma⁩ «⁨Pizza!⁩»');
+    expect(I.t('ui.lock.hello', { name: 'Emma' }, 'fr')).toBe('Salut Emma !');
+    expect(I.t('ui.levels.current', { level: 3, xp: '1 250' }, 'ar')).toBe('حاليًا في المستوى 3 بـ1 250 XP.');
+  });
+  it('barème arabe par défaut: libellés acceptés avec ou sans voyelles brèves', () => {
+    expect(G.SCALES.ar.map(r => r.labels[0])).toEqual(['ممتاز', 'جيد جدًا', 'جيد']);
+    expect(G.parseGrade('جيد جدا', G.SCALES.ar)).toMatchObject({ ok: true, value20: 15 });
+    expect(G.parseGrade('جيد جدًا', G.SCALES.ar)).toMatchObject({ ok: true, value20: 15 });
+    expect(G.parseGrade('ممتاز', G.SCALES.ar)).toMatchObject({ ok: true, value20: 18 });
   });
 });

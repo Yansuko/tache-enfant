@@ -375,7 +375,8 @@ function nextReward(gold, rewards) {
 const eventMult = c => state?.events?.length ? Events.activeMultipliers(state.events, c?.id, Events.parisDay()) : { xpMult: 1, goldMult: 1, names: [] };
 const multLabel = m => window.I18n ? I18n.fmtNumber(m) : String(m).replace('.', ',');
 const multText = m => [m.xpMult > 1 ? t('ui.event.xpMult', { mult: multLabel(m.xpMult) }) : '', m.goldMult > 1 ? t('ui.event.goldMult', { mult: multLabel(m.goldMult) }) : ''].filter(Boolean).join(' · ');
-const loot = (xp, gold) => `<span class="tag tag-accent-2" style="margin-top:4px">+${esc(xp)} XP</span> <span class="tag tag-accent" style="margin-top:4px">+${esc(gold)} 🪙</span>`;
+// nombres signés (+10, -5): toujours ltr, sinon le signe passe à droite en arabe (« 10+ »)
+const loot = (xp, gold) => `<span class="tag tag-accent-2" dir="ltr" style="margin-top:4px">+${esc(xp)} XP</span> <span class="tag tag-accent" dir="ltr" style="margin-top:4px">+${esc(gold)} 🪙</span>`;
 // flèches de texte (← →): retournées en droite-à-gauche par la classe .rtl-flip (les chevrons ‹ › le sont par Unicode)
 const flipArrows = html => html.replace(/[←→]/g, '<span class="rtl-flip">$&</span>');
 function esc(s) {
@@ -941,7 +942,7 @@ function screenAccueil() {
   </div>
   ${(() => {
     const m = eventMult(c), txt = multText(m);
-    return m.names.length && txt ? `<div class="event-banner" role="status" style="margin:10px 20px 0;padding:10px 14px;border-radius:var(--radius-lg);background:var(--tint-accent);color:var(--color-accent-800);font-family:var(--font-heading);font-size:15px;overflow-wrap:anywhere">🎉 ${esc(m.names.join(', '))}: ${txt}</div>` : '';
+    return m.names.length && txt ? `<div class="event-banner" role="status" style="margin:10px 20px 0;padding:10px 14px;border-radius:var(--radius-lg);background:var(--tint-accent);color:var(--color-accent-800);font-family:var(--font-heading);font-size:15px;overflow-wrap:anywhere">🎉 ${esc(m.names.join(I18n.sep()))}: ${txt}</div>` : '';
   })()}
   ${(() => {
     const daily = c.tasks.filter(t => (t.frequency || 'daily') === 'daily');
@@ -980,7 +981,7 @@ function screenAccueil() {
 
 // formulaire de note de l'enfant: conservé en cas de refus (render() redessine les champs)
 let gradeForm = {};
-const gradeHint = () => t('ui.grades.hint', { labels: (state.gradeScale?.length ? state.gradeScale : Grades.DEFAULT_SCALE).map(r => r.labels[0]).join(', ') });
+const gradeHint = () => t('ui.grades.hint', { labels: (state.gradeScale?.length ? state.gradeScale : Grades.DEFAULT_SCALE).map(r => r.labels[0]).join(I18n.sep()) });
 function screenNotes() {
   if (state) normalizeFamilyData(state);
   const c = child();
@@ -1143,7 +1144,7 @@ function remindersBlock() {
     <div class="card elev-sm reminder-row" style="flex-direction:row;align-items:center;gap:10px;padding:12px">
       <div style="flex:1;min-width:0">
         <div class="card-title" style="font-size:14px">${esc(kids.find(k => k.id === r.childId)?.name || '?')} · ${esc(r.questName || t('ui.reminders.allQuests'))}</div>
-        <div style="font-size:12px;color:var(--color-text-muted)">${esc(t('ui.reminders.when', { days: r.days.map(dayName).join(', '), time: r.time }))}</div>
+        <div style="font-size:12px;color:var(--color-text-muted)">${esc(t('ui.reminders.when', { days: r.days.map(dayName).join(I18n.sep()), time: r.time }))}</div>
       </div>
       <input type="checkbox" data-action="toggle-reminder" data-i="${i}"${r.enabled ? ' checked' : ''} aria-label="${esc(t('ui.reminders.active'))}" style="width:22px;height:22px">
       <button class="btn btn-icon btn-ghost" data-action="del-reminder" data-i="${i}" aria-label="${esc(t('ui.reminders.delete'))}">✕</button>
@@ -1173,7 +1174,7 @@ function eventsBlock() {
     <div class="card elev-sm event-row" style="flex-direction:row;align-items:center;gap:10px;padding:12px">
       <div style="flex:1;min-width:0">
         <div class="card-title" style="font-size:14px;overflow-wrap:anywhere">${esc(ev.name)} · ${esc(multText(ev) || t('ui.events.noBonus'))}</div>
-        <div style="font-size:12px;color:var(--color-text-muted)">${esc(xsDay(ev.start))} ${flipArrows('→')} ${esc(xsDay(ev.end))} · ${esc(ev.childIds?.length ? ev.childIds.map(id => kids.find(k => k.id === id)?.name || '?').join(', ') : t('ui.events.allChildren'))}</div>
+        <div style="font-size:12px;color:var(--color-text-muted)">${esc(xsDay(ev.start))} ${flipArrows('→')} ${esc(xsDay(ev.end))} · ${esc(ev.childIds?.length ? ev.childIds.map(id => kids.find(k => k.id === id)?.name || '?').join(I18n.sep()) : t('ui.events.allChildren'))}</div>
       </div>
       <button class="btn btn-icon btn-ghost" data-action="edit-event" data-i="${i}" aria-label="${esc(t('ui.events.edit'))}">✎</button>
       <button class="btn btn-icon btn-ghost" data-action="del-event" data-i="${i}" aria-label="${esc(t('ui.events.delete'))}">✕</button>
@@ -1333,7 +1334,7 @@ function screenSanctions() {
         const childName = c ? c.name : t('ui.sanctions.child');
         return `
       <div class="card elev-sm" style="flex-direction:row;align-items:center;gap:10px;padding:10px 14px">
-        <div style="flex:1;font-size:14px">${esc(s.name)} <span class="tag tag-accent">-${s.gold} 🪙</span></div>
+        <div style="flex:1;font-size:14px">${esc(s.name)} <span class="tag tag-accent" dir="ltr">-${s.gold} 🪙</span></div>
         <button class="btn btn-primary" data-action="apply-sanction" data-i="${i}">${esc(t('ui.sanctions.applyTo', { name: childName }))}</button>
         <button class="btn btn-icon btn-ghost" data-action="del-sanction-def" data-i="${i}" aria-label="${esc(t('ui.common.delete'))}">✕</button>
       </div>`;
@@ -1349,7 +1350,7 @@ function screenSanctions() {
       const c = child();
       return c && c.sanctions && Array.isArray(c.sanctions) ? c.sanctions.map(s => `
     <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;margin-top:10px;color:var(--color-text-muted)">
-      <span>${esc(s.motif)} · ${esc(c.name)}</span><span class="tag tag-accent">-${s.gold} 🪙</span>
+      <span>${esc(s.motif)} · ${esc(c.name)}</span><span class="tag tag-accent" dir="ltr">-${s.gold} 🪙</span>
     </div>`).join('') : '';
     })()}
   </div>
@@ -1361,7 +1362,7 @@ function screenSanctions() {
       <span style="font-size:14px">${r.icon} ${esc(r.name)}</span>
       <div style="display:flex;align-items:center;gap:6px"><span class="tag tag-outline">${r.cost} 🪙</span><span class="tag tag-neutral">${esc(t('ui.rewards.lvl', { level: r.lvl }))}</span><button class="btn btn-icon btn-ghost" data-action="del-reward" data-i="${i}" aria-label="${esc(t('ui.common.delete'))}">✕</button></div>
     </div>
-    ${state.children.length ? `<details style="margin:4px 0 6px;font-size:13px"><summary style="cursor:pointer;color:var(--color-text-muted)">${esc(t('ui.rewards.perChild'))}${r.childIds?.length ? ` · ${esc(t('ui.rewards.reservedFor', { names: state.children.filter(k => r.childIds.includes(k.id)).map(k => k.name).join(', ') }))}` : ''}${Object.keys(r.prices || {}).length ? ` · ${esc(t('ui.rewards.ownPrices'))}` : ''}</summary>
+    ${state.children.length ? `<details style="margin:4px 0 6px;font-size:13px"><summary style="cursor:pointer;color:var(--color-text-muted)">${esc(t('ui.rewards.perChild'))}${r.childIds?.length ? ` · ${esc(t('ui.rewards.reservedFor', { names: state.children.filter(k => r.childIds.includes(k.id)).map(k => k.name).join(I18n.sep()) }))}` : ''}${Object.keys(r.prices || {}).length ? ` · ${esc(t('ui.rewards.ownPrices'))}` : ''}</summary>
       <div style="display:flex;flex-direction:column;gap:6px;padding:8px 0">
         ${state.children.map(k => `
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
@@ -1389,7 +1390,7 @@ function screenSanctions() {
     <div class="kicker" style="padding-bottom:4px">${esc(t('ui.parentShop.history'))}</div>
     ${requests.filter(r => r && r.status === 'approved').reverse().slice(0, 30).map(r => `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px">
-      <span style="min-width:0;overflow-wrap:anywhere" dir="auto">${esc(r.icon || '🎁')} ${esc(r.name)} · ${esc(r.child)}</span><span class="tag tag-outline" style="white-space:nowrap">-${esc(r.cost)} 🪙</span>
+      <span style="min-width:0;overflow-wrap:anywhere" dir="auto">${esc(r.icon || '🎁')} ${esc(r.name)} · ${esc(r.child)}</span><span class="tag tag-outline" dir="ltr" style="white-space:nowrap">-${esc(r.cost)} 🪙</span>
     </div>`).join('') || `<p class="text-muted" style="margin:0;font-size:13px">${esc(t('ui.parentShop.noHistory'))}</p>`}
   </div>`;
 }
@@ -1637,7 +1638,7 @@ let scaleDraft = null, scaleErr = '';
 const scaleRows = () => scaleDraft || (state.gradeScale?.length ? state.gradeScale : Grades.DEFAULT_SCALE);
 // lit les lignes saisies: libellés séparés par des virgules, valeur décimale (virgule acceptée)
 const readScale = () => [...document.querySelectorAll('.scale-row')].map(row => ({
-  labels: row.querySelector('.scale-labels').value.split(',').map(l => l.trim()).filter(Boolean),
+  labels: row.querySelector('.scale-labels').value.split(/[,،]/).map(l => l.trim()).filter(Boolean),
   value: row.querySelector('.scale-value').value.trim().replace(',', '.'),
 }));
 // mêmes règles que le serveur (cleanGradeScale): message d'erreur ou '' si valide
@@ -1789,7 +1790,7 @@ function scaleBlock() {
       <p class="text-muted" style="font-size:12px;margin:0">${esc(t('ui.scale.help'))}</p>
       ${scaleRows().map((r, i) => `
       <div class="scale-row" style="display:flex;gap:6px;align-items:center">
-        <input class="input scale-labels" dir="auto" aria-label="${esc(t('ui.scale.labelsAria'))}" value="${esc(r.labels.join(', '))}" placeholder="${esc(t('ui.scale.labelsPlaceholder'))}" style="flex:1;min-width:0">
+        <input class="input scale-labels" dir="auto" aria-label="${esc(t('ui.scale.labelsAria'))}" value="${esc(r.labels.join(I18n.sep()))}" placeholder="${esc(t('ui.scale.labelsPlaceholder'))}" style="flex:1;min-width:0">
         <input class="input scale-value" aria-label="${esc(t('ui.scale.valueAria'))}" inputmode="decimal" value="${esc(String(r.value).replace('.', ','))}" style="width:64px">
         <button class="btn btn-icon btn-ghost" data-action="del-scale-row" data-i="${i}" aria-label="${esc(t('ui.scale.delete'))}">✕</button>
       </div>`).join('')}
@@ -2138,7 +2139,7 @@ function renderStatsCharts() {
               <div style="font-size:12px;margin-bottom:4px;display:flex;align-items:center;gap:6px">
                 <span>${esc(x.icon)}</span>
                 <span style="flex:1" dir="auto">${esc(x.name || t('ui.stats.noName'))}</span>
-                <span style="font-weight:bold;color:var(--color-accent-800)">${x.count}x</span>
+                <span style="font-weight:bold;color:var(--color-accent-800)">${x.count}×</span>
               </div>
               <div style="width:100%;height:16px;background:var(--tint-neutral);border-radius:4px;overflow:hidden">
                 <div style="width:${pct}%;height:100%;background:var(--color-accent-2-500)"></div>
@@ -2341,7 +2342,7 @@ function xsHtml() {
     body = `
       ${s.mostCommon ? `<div class="xs-badge">${esc(t('ui.xs.mostCommon'))} <b>${esc(s.mostCommon)}</b> (${s.byMotif[s.mostCommon].count}×)</div>` : ''}
       <div class="xs-boxes">${xsBox(head('ui.xs.sanctions'), s.totalCount)}${xsBox(head('ui.xs.goldLost'), s.totalGoldLost + ' 🪙', 'var(--color-accent-700)')}${xsBox(head('ui.xs.average2'), s.avgGoldPerSanction + ' 🪙')}${xsFreq(s.frequency)}</div>
-      <div class="card elev-sm xs-card"><div class="xs-title">${esc(t('ui.xs.sanctions'))}</div>${xsTable([...childCol, head('ui.stats.date'), head('ui.xs.motif'), head('ui.xs.goldLost')], s.sanctions.slice().reverse().map(x => [...childCell(x), esc(xsDay(x.date)), esc(x.motif), '−' + x.gold + ' 🪙']))}</div>`;
+      <div class="card elev-sm xs-card"><div class="xs-title">${esc(t('ui.xs.sanctions'))}</div>${xsTable([...childCol, head('ui.stats.date'), head('ui.xs.motif'), head('ui.xs.goldLost')], s.sanctions.slice().reverse().map(x => [...childCell(x), esc(xsDay(x.date)), esc(x.motif), '<span dir="ltr">−' + x.gold + ' 🪙</span>']))}</div>`;
   }
   const title = xs.family ? t('ui.xs.familyTitle') : t('ui.xs.childTitle', { name: kids[statsChildIndex]?.name || '' });
   return `

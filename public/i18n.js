@@ -48,8 +48,13 @@
       if (!prod && !warned.has(code + key)) { warned.add(code + key); console.warn(`[i18n] clé absente (${code}): ${key}`); }
       return String(key);
     }
-    return params ? s.replace(/\{(\w+)\}/g, (m, p) => (p in params ? String(params[p]) : m)) : s;
+    // droite-à-gauche: chaque valeur textuelle (nom, quête…) est isolée (FSI…PDI, l'équivalent texte de <bdi>) pour
+    // qu'un nom latin ne réordonne pas la phrase arabe; les nombres restent nus (« 1/3 » garde son ordre).
+    const iso = dirOf(code) === 'rtl' ? v => (typeof v === 'string' && /\p{L}/u.test(v) ? `\u2068${v}\u2069` : String(v)) : String;
+    return params ? s.replace(/\{(\w+)\}/g, (m, p) => (p in params ? iso(params[p]) : m)) : s;
   }
+  // séparateur d'énumération (« a, b » / « أ، ب »)
+  const sep = lang => (dirOf(pick(lang)) === 'rtl' ? '، ' : ', ');
 
   // Code reçu (« pt-BR », « ar-EG ») → langue du registre (correspondance exacte, puis langue de base), sinon undefined.
   function match(l) {
@@ -93,5 +98,5 @@
     return errors;
   }
 
-  g.I18n = { LOCALES, known, match, register, dict, t, setLocale, getLocale, dirOf, detect, fmtDate, fmtTime, fmtNumber, fmtList, checkParity };
+  g.I18n = { LOCALES, known, match, register, dict, t, sep, setLocale, getLocale, dirOf, detect, fmtDate, fmtTime, fmtNumber, fmtList, checkParity };
 })(globalThis);
