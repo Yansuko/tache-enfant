@@ -54,5 +54,15 @@
     return out.length ? out : null;
   }
 
-  g.Levels = { costsFor, levelOf, progress, thresholds, generate, validate, fromCumulative };
+  // Or au passage de niveau: levelGold par enfant (0–1000, défaut 50), au plus MAX_REWARDED_LEVELS niveaux par gain d'XP
+  const MAX_REWARDED_LEVELS = 5, DEFAULT_GOLD = 50, MAX_GOLD = 1000;
+  const validGold = v => Number.isInteger(v) && v >= 0 && v <= MAX_GOLD;
+  const goldFor = child => (validGold(child?.levelGold) ? child.levelGold : DEFAULT_GOLD);
+  function levelUpBonus(oldLevel, newLevel, perLevel = DEFAULT_GOLD) {
+    const per = typeof perLevel === 'number' && Number.isFinite(perLevel) ? Math.min(MAX_GOLD, Math.max(0, Math.floor(perLevel))) : DEFAULT_GOLD;
+    const n = Math.min(MAX_REWARDED_LEVELS, Math.floor(newLevel - oldLevel));
+    return n > 0 ? n * per : 0;   // NaN > 0 est faux
+  }
+
+  g.Levels = { MAX_REWARDED_LEVELS, levelUpBonus, goldFor, validGold, costsFor, levelOf, progress, thresholds, generate, validate, fromCumulative };
 })(globalThis);

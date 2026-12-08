@@ -116,3 +116,75 @@ describe('setLevelCosts', () => {
     expect(r.body.family.levelDefault).toEqual(Array(50).fill(100));
   });
 });
+
+describe('setLevelCosts: levelGold (or par niveau franchi)', () => {
+  it('parent: enregistre seul, renvoyé avec les enfants, costs absent n\'efface pas le tableau', async () => {
+    const { p, childToken } = await setup();
+    await set({ childId: 'c-lucas', costs: [10] }, p.token);
+    const r = await set({ childId: 'c-lucas', levelGold: 200 }, p.token);
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ levelCosts: [10], levelGold: 200 });
+    expect(kid(await p.me(), 'c-lucas')).toMatchObject({ levelCosts: [10], levelGold: 200 });
+    expect(kid(await p.me(), 'c-emma').levelGold).toBeUndefined();
+    expect(kid((await api('me', {}, childToken)).body.families, 'c-lucas').levelGold).toBe(200);
+    // costs seul: l'or reste
+    await set({ childId: 'c-lucas', costs: [20] }, p.token);
+    expect(kid(await p.me(), 'c-lucas')).toMatchObject({ levelCosts: [20], levelGold: 200 });
+    // ensemble; 0 = aucun bonus
+    expect((await set({ childId: 'c-lucas', costs: [30], levelGold: 0 }, p.token)).body).toEqual({ levelCosts: [30], levelGold: 0 });
+    expect(kid(await p.me(), 'c-lucas').levelGold).toBe(0);
+  });
+
+  it('null: revient au défaut (champ supprimé), le tableau reste', async () => {
+    const { p } = await setup();
+    await set({ childId: 'c-lucas', costs: [10], levelGold: 300 }, p.token);
+    const r = await set({ childId: 'c-lucas', levelGold: null }, p.token);
+    expect(r.status).toBe(200);
+    expect(r.body.levelGold).toBeNull();
+    const k = kid(await p.me(), 'c-lucas');
+    expect('levelGold' in k).toBe(false);
+    expect(k.levelCosts).toEqual([10]);
+  });
+
+  it('enfant 403, autre famille 404/403', async () => {
+    const { p, fam, childToken } = await setup();
+    expect((await set({ childId: 'c-emma', levelGold: 1000 }, childToken)).status).toBe(403);
+    const other = await newParent('lvl-gold-other');
+    expect((await set({ childId: 'c-emma', levelGold: 1000 }, other.token)).status).toBe(404);
+    expect((await set({ familyId: fam.id, childId: 'c-emma', levelGold: 1000 }, other.token)).status).toBe(403);
+    expect(kid(await p.me(), 'c-emma').levelGold).toBeUndefined();
+  });
+
+  it('invalide: 400, rien n\'est écrit (ni le tableau envoyé avec)', async () => {
+    const { p } = await setup();
+    for (const levelGold of [-1, 1001, 1.5, '50', true, [], {}]) {
+      const r = await set({ childId: 'c-emma', costs: [10], levelGold }, p.token);
+      expect(r.status).toBe(400);
+      expect(r.body.error).toBeTruthy();
+    }
+    expect(kid(await p.me(), 'c-emma').levelGold).toBeUndefined();
+    expect(kid(await p.me(), 'c-emma').levelCosts).toBeUndefined();
+  });
+
+  it('possédé par le serveur: saveFamily (parent périmé, valeur forgée, enfant) ne l\'écrase pas', async () => {
+    const { p, childToken } = await setup();
+    const stale = await p.me();
+    await set({ childId: 'c-emma', levelGold: 120 }, p.token);
+    let f = await p.save(stale[0]);
+    expect(f.children.find(c => c.id === 'c-emma').levelGold).toBe(120);
+    const forged = structuredClone(stale[0]);
+    forged.children.forEach(c => { c.levelGold = 1000; });
+    f = await p.save(forged);
+    expect(f.children.find(c => c.id === 'c-emma').levelGold).toBe(120);
+    expect(f.children.find(c => c.id === 'c-lucas').levelGold).toBeUndefined();
+    const cf = (await api('me', {}, childToken)).body.families[0];
+    cf.children.forEach(c => { c.levelGold = 1000; });
+    expect((await api('saveFamily', { family: cf }, childToken)).status).toBe(200);
+    const after = await p.me();
+    expect(kid(after, 'c-emma').levelGold).toBe(120);
+    expect(kid(after, 'c-lucas').levelGold).toBeUndefined();
+    after[0].children.push({ id: 'c-new', name: 'Zoé', xp: 0, gold: 0, pin: '1111', tasks: [], levelGold: 1000 });
+    f = await p.save(after[0]);
+    expect(f.children.find(c => c.id === 'c-new').levelGold).toBeUndefined();
+  });
+});

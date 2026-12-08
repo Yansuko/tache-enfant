@@ -1802,7 +1802,7 @@ function scaleBlock() {
 // première saisie (sinon le tableau enregistré, à jour à la synchro), conservé au re-rendu jusqu'à « Enregistrer ».
 let lvDrafts = {}, lvErr = null, lvMsg = null;   // lvErr/lvMsg: { key, … } de l'enfant concerné
 const lvKey = c => c.id || c.name;
-const lvFresh = c => ({ rows: levelCosts(c).map(String), start: '', step: '' });
+const lvFresh = c => ({ rows: levelCosts(c).map(String), start: '', step: '', gold: String(Levels.goldFor(c)) });
 const lvDraft = (c, create) => lvDrafts[lvKey(c)] || (create ? (lvDrafts[lvKey(c)] = lvFresh(c)) : lvFresh(c));
 const lvParse = v => (String(v).trim() === '' ? NaN : Number(v));
 // XP totale pour atteindre chaque niveau (null dès qu'une ligne est invalide)
@@ -1814,14 +1814,20 @@ function levelsBlock() {
   if (!c) return `<p class="text-muted" style="margin:10px 20px">${esc(t('ui.children.none'))}</p>`;
   const key = lvKey(c), d = lvDraft(c), totals = lvTotals(d.rows), lp = levelProgress(c);
   const err = lvErr?.key === key ? lvErr : null, msg = lvMsg?.key === key ? lvMsg.text : '';
-  const bad = new Set((err?.list || []).filter(e => e.code === 'value').map(e => e.index));
+  const bad = new Set((err?.list || []).filter(e => e.code === 'value').map(e => e.index)), goldBad = !!err?.gold;
+  const gold = Levels.goldFor(c);
+  const bonus = gold ? t('ui.levels.bonus', { gold, max: gold * Levels.MAX_REWARDED_LEVELS }) : t('ui.levels.bonusNone');
   const source = c.levelCosts ? 'ui.levels.sourceOwn' : Levels.validate(state.levelDefault).length ? 'ui.levels.sourceDefault' : 'ui.levels.sourceFamily';
   return `
   <div style="padding:0 20px">${childSeg()}</div>
   <div style="padding:10px 20px 0;display:flex;flex-direction:column;gap:8px" class="lv" data-lv-key="${esc(key)}">
     <div class="card elev-sm" style="gap:6px">
       <p id="lv-status" style="margin:0;font-size:16px;overflow-wrap:anywhere">${esc(t(source, { name: c.name }))} ${esc(t('ui.levels.current', { level: lp.level, xp: c.xp || 0 }))}</p>
-      <p class="text-muted" style="font-size:13px;margin:0">${esc(t('ui.levels.help'))} ${esc(t('ui.levels.bonus'))}</p>
+      <p class="text-muted" style="font-size:13px;margin:0">${esc(t('ui.levels.help'))} ${esc(bonus)}</p>
+    </div>
+    <div class="card elev-sm" style="gap:6px">
+      <div class="field" style="margin:0"><label for="lv-gold">${esc(t('ui.levels.gold'))}</label><input class="input" id="lv-gold" type="number" inputmode="numeric" min="0" max="1000" step="1" value="${esc(d.gold)}" aria-describedby="lv-gold-help${goldBad ? ' lv-error' : ''}"${goldBad ? ' aria-invalid="true"' : ''}></div>
+      <p id="lv-gold-help" class="text-muted" style="font-size:13px;margin:0">${esc(t('ui.levels.goldHelp'))}</p>
     </div>
     <div class="card elev-sm" style="gap:8px">
       <div class="card-title" style="font-size:16px">${esc(t('ui.levels.genTitle'))}</div>
@@ -2714,7 +2720,7 @@ const ACTIONS = {
           const oldLevel = level(c);
           c.xp = (c.xp || 0) + task.xpEarned;
           const newLevel = level(c);
-          c.gold = (c.gold || 0) + task.goldEarned + Math.max(0, newLevel - oldLevel) * 50;
+          c.gold = (c.gold || 0) + task.goldEarned + Levels.levelUpBonus(oldLevel, newLevel, Levels.goldFor(c));   // plafonné
           console.log(`[APPROVE] After: task.done=${task.done}, completedAt=${task.completedAt}`);
           maybeAwardDailyBonus(c);
           found = true;
@@ -2906,17 +2912,22 @@ const ACTIONS = {
   'lv-add': () => { const d = lvDraft(child(), true); if (d.rows.length < 99) d.rows.push(d.rows.at(-1) || '100'); },
   'lv-del': el => { const d = lvDraft(child(), true); if (d.rows.length > 1) d.rows.splice(+el.dataset.i, 1); },
   'lv-save': async () => {
-    const c = child(), key = lvKey(c), costs = lvDraft(c).rows.map(lvParse), list = Levels.validate(costs);
+    const c = child(), key = lvKey(c), d = lvDraft(c), costs = d.rows.map(lvParse), gold = lvParse(d.gold);
     lvMsg = null;
-    // rien de modifié (aucun brouillon, ou identique au tableau effectif): sans effet, le défaut ne devient pas un tableau propre
-    if (!lvDrafts[key] || JSON.stringify(costs) === JSON.stringify(levelCosts(c))) { delete lvDrafts[key]; lvErr = null; return; }
-    if (list.length) {
-      lvErr = { key, list, texts: list.map(e => (e.code === 'list' ? t('ui.levels.errList') : t('ui.levels.errValue', { row: lvRowText(e.index) }))) };
+    // rien de modifié (aucun brouillon, ou identique au réglage effectif): sans effet, le défaut ne devient pas un réglage propre
+    const costsChanged = !!lvDrafts[key] && JSON.stringify(costs) !== JSON.stringify(levelCosts(c));
+    const goldChanged = !!lvDrafts[key] && gold !== Levels.goldFor(c);
+    if (!costsChanged && !goldChanged) { delete lvDrafts[key]; lvErr = null; return; }
+    const list = costsChanged ? Levels.validate(costs) : [], goldBad = goldChanged && !Levels.validGold(gold);
+    if (list.length || goldBad) {
+      const texts = list.map(e => (e.code === 'list' ? t('ui.levels.errList') : t('ui.levels.errValue', { row: lvRowText(e.index) })));
+      lvErr = { key, list, gold: goldBad, texts: goldBad ? [t('ui.levels.errGold'), ...texts] : texts };
       return;
     }
     try {
-      const res = await api('setLevelCosts', { childId: c.id, costs, familyId: state.id });
-      c.levelCosts = res.levelCosts;
+      const res = await api('setLevelCosts', { childId: c.id, familyId: state.id, ...(costsChanged && { costs }), ...(goldChanged && { levelGold: gold }) });
+      if (res.levelCosts) c.levelCosts = res.levelCosts; else delete c.levelCosts;
+      if (res.levelGold != null) c.levelGold = res.levelGold; else delete c.levelGold;
       delete lvDrafts[key]; lvErr = null; lvMsg = { key, text: t('ui.levels.saved') };
     } catch (e) { lvErr = { key, list: [], texts: [t('ui.levels.saveFailed', { error: e })] }; }
   },
@@ -2924,8 +2935,8 @@ const ACTIONS = {
     const c = child(), key = lvKey(c);
     lvMsg = null;
     try {
-      await api('setLevelCosts', { childId: c.id, costs: null, familyId: state.id });
-      delete c.levelCosts;
+      await api('setLevelCosts', { childId: c.id, costs: null, levelGold: null, familyId: state.id });
+      delete c.levelCosts; delete c.levelGold;
       delete lvDrafts[key]; lvErr = null; lvMsg = { key, text: t('ui.levels.resetDone') };
     } catch (e) { lvErr = { key, list: [], texts: [t('ui.levels.saveFailed', { error: e })] }; }
   },
@@ -3506,6 +3517,7 @@ document.body.addEventListener('input', e => {
   const d = lvDraft(c, true);
   if (e.target.id === 'lv-start') d.start = e.target.value;
   else if (e.target.id === 'lv-step') d.step = e.target.value;
+  else if (e.target.id === 'lv-gold') d.gold = e.target.value;
   else if (e.target.matches('.lv-cost')) {
     d.rows[+e.target.dataset.i] = e.target.value;
     lvTotals(d.rows).forEach((n, i) => { const el = box.querySelectorAll('.lv-cum')[i]; if (el) el.textContent = lvTotalText(n); });

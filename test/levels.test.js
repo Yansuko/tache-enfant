@@ -118,3 +118,39 @@ describe('Levels.fromCumulative', () => {
     expect(L.validate(L.fromCumulative(levels))).toEqual([]);
   });
 });
+
+describe('Levels.levelUpBonus / goldFor (or au passage de niveau)', () => {
+  it('par défaut 50 par niveau franchi', () => {
+    expect(L.levelUpBonus(1, 2)).toBe(50);
+    expect(L.levelUpBonus(3, 5)).toBe(100);
+    expect(L.levelUpBonus(1, 2, 200)).toBe(200);
+  });
+  it('pas de bonus si le niveau baisse ou reste égal', () => {
+    expect(L.levelUpBonus(4, 4, 100)).toBe(0);
+    expect(L.levelUpBonus(5, 2, 100)).toBe(0);
+  });
+  it('plafond: au plus 5 niveaux récompensés', () => {
+    expect(L.MAX_REWARDED_LEVELS).toBe(5);
+    expect(L.levelUpBonus(1, 6, 200)).toBe(1000);
+    expect(L.levelUpBonus(1, 11, 200)).toBe(1000);
+    expect(L.levelUpBonus(1, 1e12, 1000)).toBe(5000);
+    expect(L.levelUpBonus(1, Infinity)).toBe(250);
+  });
+  it('perLevel 0: aucun bonus', () => { expect(L.levelUpBonus(1, 6, 0)).toBe(0); });
+  it('valeurs invalides: défaut ou 0 sûr', () => {
+    for (const v of [NaN, '200', null, undefined, {}, Infinity]) expect(L.levelUpBonus(1, 2, v)).toBe(50);
+    expect(L.levelUpBonus(1, 2, -10)).toBe(0);
+    expect(L.levelUpBonus(1, 2, 5000)).toBe(1000);
+    expect(L.levelUpBonus(1, 2, 12.7)).toBe(12);
+    for (const [a, b] of [[NaN, 3], [1, NaN], ['a', 'b'], [undefined, undefined], [-Infinity, Infinity]]) {
+      expect(L.levelUpBonus(a, b, 100)).toBe(a === -Infinity ? 500 : 0);
+    }
+  });
+  it('goldFor: réglage de l\'enfant valide, sinon 50', () => {
+    expect(L.goldFor({ levelGold: 200 })).toBe(200);
+    expect(L.goldFor({ levelGold: 0 })).toBe(0);
+    for (const c of [{}, null, { levelGold: -1 }, { levelGold: 1001 }, { levelGold: 1.5 }, { levelGold: '20' }]) expect(L.goldFor(c)).toBe(50);
+    expect(L.validGold(1000)).toBe(true);
+    expect(L.validGold(1001)).toBe(false);
+  });
+});

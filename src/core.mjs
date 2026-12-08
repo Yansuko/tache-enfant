@@ -804,6 +804,7 @@ async function saveFamily(store, email, b) {
     else delete incChild.detectedLanguage;
     // tableau de niveaux: écrit seulement par setLevelCosts (même règle)
     if (serverChild?.levelCosts) incChild.levelCosts = serverChild.levelCosts; else delete incChild.levelCosts;
+    if (serverChild?.levelGold != null) incChild.levelGold = serverChild.levelGold; else delete incChild.levelGold;
 
     if (!serverChild || !serverChild.tasks || !incChild.tasks) {
       return incChild; // No merge needed, return incoming as-is
@@ -1284,11 +1285,13 @@ async function setProfile(store, email, childId, field, value) {
   return err(403, 'api.accessDenied');
 }
 
-// Tableau de niveaux d'un enfant (coûts par niveau): parent membre de la famille seulement; null = défaut.
+// Tableau de niveaux d'un enfant (coûts par niveau) et or par niveau franchi (levelGold): parent membre de la famille
+// seulement; null = défaut; un champ absent n'est pas modifié (au moins l'un des deux requis).
 async function setLevelCosts(store, email, b) {
   if (parseChildEmail(email)) return err(403, 'api.accessDenied');
-  const costs = b.costs;   // absent ≠ null: refusé par validate
-  if (costs !== null && Levels.validate(costs).length) return err(400, 'api.levels.invalid');
+  const hasCosts = 'costs' in b, hasGold = 'levelGold' in b, costs = b.costs, gold = b.levelGold;
+  if ((hasCosts || !hasGold) && costs !== null && Levels.validate(costs).length) return err(400, 'api.levels.invalid');
+  if (hasGold && gold !== null && !Levels.validGold(gold)) return err(400, 'api.levels.goldInvalid');
   const acc = await store.get('account:' + email);
   if (!acc) return err(403, 'api.accessDenied');
   if (b.familyId != null) {
@@ -1302,10 +1305,12 @@ async function setLevelCosts(store, email, b) {
     normalizeFamilyData(fam);
     const c = fam.children.find(x => x?.id === b.childId);
     if (!c) continue;
-    if (costs) c.levelCosts = [...costs]; else delete c.levelCosts;
+    if (hasCosts) { if (costs) c.levelCosts = [...costs]; else delete c.levelCosts; }
+    if (hasGold) { if (gold !== null) c.levelGold = gold; else delete c.levelGold; }
     await store.set('family:' + id, fam);
-    await logActivity(store, 'setLevelCosts', email, id, `${c.name}: ${costs ? costs.join(',') : 'défaut'}`);
-    return { status: 200, body: { levelCosts: costs } };
+    await logActivity(store, 'setLevelCosts', email, id,
+      `${c.name}: ${c.levelCosts ? c.levelCosts.join(',') : 'défaut'}; or/niveau ${c.levelGold ?? 'défaut'}`);
+    return { status: 200, body: { levelCosts: c.levelCosts ?? null, levelGold: c.levelGold ?? null } };
   }
   return err(404, 'api.child.notFound');
 }
