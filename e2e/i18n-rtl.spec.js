@@ -3,11 +3,16 @@ import { test, expect, settings, settle, newFamily, instrument, tab, api, childL
 
 // Tâche 5 i18n: support droite-à-gauche. Une fausse langue `ar-test` (dir rtl) est ajoutée au registre AVANT le
 // chargement de l'app (comme le ferait une vraie langue: entrée LOCALES + I18n.register), le reste retombe en fr.
+// Tâche 3 (langues): le repli d'une langue partielle est désormais l'anglais; la fausse langue reprend donc le
+// dictionnaire fr pour ses clés absentes (textes de référence des tests inchangés).
 const fakeRtl = page => page.addInitScript(() => {
   let I;
+  const AR = { 'ui.app.title': 'ديلي كيدز', 'ui.nav.quests': 'المهام', 'ui.common.back': '← رجوع' };
   Object.defineProperty(window, 'I18n', { configurable: true, get: () => I, set: v => {
     v.LOCALES['ar-test'] = { name: 'عربي تجريبي', dir: 'rtl', intl: 'ar' };
-    v.register('ar-test', { 'ui.app.title': 'ديلي كيدز', 'ui.nav.quests': 'المهام', 'ui.common.back': '← رجوع' });
+    v.register('ar-test', AR);
+    const register = v.register;
+    v.register = (code, d) => { register(code, d); if (code === 'fr') register('ar-test', { ...d, ...AR }); };
     I = v;
   } });
   if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', 1); localStorage.setItem('dk-lang', 'ar-test'); }
@@ -178,6 +183,8 @@ test('ar-test: nouveaux écrans (sections de Quêtes, groupes repliables, recher
     await settle(page);
   }
   // enfant: mêmes groupes (« Terminées » dépliée jusqu'à 3), quête cochée, rien ne déborde
+  // revue I3: un profil auto suit la langue du système (plus celle de l'appareil): Emma reçoit ar-test explicitement
+  expect((await api(request, 'setLanguage', { language: 'ar-test', childId: f.family.children[0].id }, f.token)).status).toBe(200);
   const K = await open(browser);
   await childLogin(K.page, f);
   expect(await K.page.evaluate(() => document.documentElement.dir)).toBe('rtl');
@@ -216,6 +223,7 @@ test('ar-test: chevron des rubriques de Réglages miroité une seule fois (Unico
 
 test('ar-test: swipe dans le sens de lecture (geste vers la gauche = enfant précédent) et animation inversée', async ({ browser, request }) => {
   const f = await newFamily(request);
+  expect((await api(request, 'setLanguage', { language: 'ar-test' }, f.token)).status).toBe(200);   // revue I3: profil auto = système
   const { ctx, page, errors } = await open(browser);
   await login(page, f);
   await tab(page, 'المهام');

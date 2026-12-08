@@ -2,6 +2,7 @@
 // out of public/index.html and run them against a tiny fake document + stubbed api().
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
+import '../public/levels.js';   // globalThis.Levels, utilisé par level() (self-check)
 import '../public/grades.js';   // globalThis.Grades, utilisé par on20()
 import '../public/i18n.js';     // globalThis.I18n + dictionnaires, utilisés par t()
 import '../public/locales/fr.js';
@@ -24,7 +25,7 @@ const vs = SRC.indexOf('{', SRC.indexOf("'view-stats': el =>"));
 const viewStatsBody = block(vs, vs);
 
 const CODE = [
-  line('const t ='), line('const today ='), line('const LVL_XP'), line('const level ='), line('const qsCache ='), line('let apOpen ='),
+  line('const t ='), line('const today ='), line('const levelCosts ='), line('const levelProgress ='), line('const level ='), line('const qsCache ='), line('let apOpen ='),
   fn('esc'), fn('on20'), fn('qsHtml'), fn('loadQuickStats'), fn('screenEnfants'),
   `const viewStats = el => ${viewStatsBody};`,
   'return { qsCache, screenEnfants, loadQuickStats, viewStats, getStatsChildIndex: () => statsChildIndex };',

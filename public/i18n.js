@@ -5,6 +5,11 @@
   const LOCALES = {
     fr: { name: 'Français', dir: 'ltr', intl: 'fr-FR' },
     en: { name: 'English', dir: 'ltr', intl: 'en-GB' },
+    es: { name: 'Español', dir: 'ltr', intl: 'es-ES' },
+    ar: { name: 'العربية', dir: 'rtl', intl: 'ar-u-nu-latn' },   // chiffres latins
+    de: { name: 'Deutsch', dir: 'ltr', intl: 'de-DE' },
+    it: { name: 'Italiano', dir: 'ltr', intl: 'it-IT' },
+    pt: { name: 'Português', dir: 'ltr', intl: 'pt-PT' },
   };
   const DEFAULT = 'fr';
   const FORMS = ['zero', 'one', 'two', 'few', 'many', 'other'];
@@ -22,11 +27,12 @@
   const dirOf = code => (known(code) && LOCALES[code].dir) || 'ltr';
   const categories = code => new Intl.PluralRules(intlOf(code)).resolvedOptions().pluralCategories;
 
-  function lookup(code, key, params) {
+  // plural: langue dont la règle de pluriel s'applique (celle demandée, même quand on lit le dictionnaire de repli)
+  function lookup(code, key, params, plural = code) {
     const d = dicts[code];
     if (!d) return undefined;
     if (params && typeof params.n === 'number') {
-      const form = new Intl.PluralRules(intlOf(code)).select(params.n);
+      const form = new Intl.PluralRules(intlOf(plural)).select(params.n);
       const v = d[`${key}_${form}`] ?? d[`${key}_other`];
       if (v !== undefined) return v;
     }
@@ -36,26 +42,27 @@
   function t(key, params, lang) {
     if (key == null) return '';
     const code = pick(lang);
-    let s = lookup(code, key, params) ?? lookup(DEFAULT, key, params);
+    let s = lookup(code, key, params) ?? lookup('en', key, params, code) ?? lookup(DEFAULT, key, params, code);   // langue → en → fr
     if (s === undefined) {
       const prod = typeof process !== 'undefined' && process.env && process.env.NODE_ENV === 'production';
       if (!prod && !warned.has(code + key)) { warned.add(code + key); console.warn(`[i18n] clé absente (${code}): ${key}`); }
       return String(key);
     }
-    return params ? s.replace(/\{(\w+)\}/g, (m, p) => (p in params ? String(params[p]) : m)) : s;
+    // droite-à-gauche: chaque valeur textuelle (nom, quête…) est isolée (FSI…PDI, l'équivalent texte de <bdi>) pour
+    // qu'un nom latin ne réordonne pas la phrase arabe; les nombres restent nus (« 1/3 » garde son ordre).
+    const iso = dirOf(code) === 'rtl' ? v => (typeof v === 'string' && /\p{L}/u.test(v) ? `\u2068${v}\u2069` : String(v)) : String;
+    return params ? s.replace(/\{(\w+)\}/g, (m, p) => (p in params ? iso(params[p]) : m)) : s;
   }
+  // séparateur d'énumération (« a, b » / « أ، ب »)
+  const sep = lang => (dirOf(pick(lang)) === 'rtl' ? '، ' : ', ');
 
-  // navigator.languages → meilleure langue du registre (correspondance exacte, puis langue de base), repli fr.
-  function detect(languages) {
-    for (const l of languages || []) {
-      const low = String(l).toLowerCase();
-      const exact = Object.keys(LOCALES).find(c => c.toLowerCase() === low);
-      if (exact) return exact;
-      const base = Object.keys(LOCALES).find(c => c.toLowerCase() === low.split('-')[0]);
-      if (base) return base;
-    }
-    return DEFAULT;
+  // Code reçu (« pt-BR », « ar-EG ») → langue du registre (correspondance exacte, puis langue de base), sinon undefined.
+  function match(l) {
+    const low = String(l).toLowerCase(), codes = Object.keys(LOCALES);
+    return codes.find(c => c.toLowerCase() === low) ?? codes.find(c => c.toLowerCase() === low.split(/[-_]/)[0]);
   }
+  // navigator.languages → première langue gérée, dans l'ordre de préférence; aucune → anglais.
+  const detect = languages => (languages || []).map(match).find(Boolean) ?? 'en';
 
   const fmtDate = (d, opts, lang) => new Intl.DateTimeFormat(intlOf(pick(lang)), opts || { dateStyle: 'medium' }).format(new Date(d));
   const fmtTime = (d, opts, lang) => new Intl.DateTimeFormat(intlOf(pick(lang)), { hour: 'numeric', minute: '2-digit', ...opts }).format(new Date(d));
@@ -91,5 +98,5 @@
     return errors;
   }
 
-  g.I18n = { LOCALES, known, register, dict, t, setLocale, getLocale, dirOf, detect, fmtDate, fmtTime, fmtNumber, fmtList, checkParity };
+  g.I18n = { LOCALES, known, match, register, dict, t, sep, setLocale, getLocale, dirOf, detect, fmtDate, fmtTime, fmtNumber, fmtList, checkParity };
 })(globalThis);

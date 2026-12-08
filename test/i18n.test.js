@@ -21,11 +21,11 @@ describe('registre', () => {
     expect(I.LOCALES.en).toEqual({ name: 'English', dir: 'ltr', intl: 'en-GB' });
   });
   it('ajouter une langue = une entrée + register', () => {
-    I.LOCALES.de = { name: 'Deutsch', dir: 'ltr', intl: 'de-DE' };
-    I.register('de', { 'ui.common.ok': 'Okay' });
-    expect(I.t('ui.common.ok', {}, 'de')).toBe('Okay');
-    expect(I.detect(['de-AT'])).toBe('de');
-    delete I.LOCALES.de;
+    I.LOCALES.eo = { name: 'Esperanto', dir: 'ltr', intl: 'eo' };
+    I.register('eo', { 'ui.common.ok': 'Bone' });
+    expect(I.t('ui.common.ok', {}, 'eo')).toBe('Bone');
+    expect(I.detect(['eo-XX'])).toBe('eo');
+    delete I.LOCALES.eo;
   });
   it('setLocale/getLocale, langue inconnue ignorée', () => {
     I.setLocale('en');
@@ -73,7 +73,7 @@ describe('t()', () => {
     I.register('ar', { 'test.solo_other': 'autre {n}' });
     expect(I.t('test.solo', { n: 1 }, 'ar')).toBe('autre 1');
   });
-  it('repli: langue → fr → clé, sans exception', () => {
+  it('repli: langue → (en →) fr → clé, sans exception', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect(I.t('test.onlyfr', {}, 'en')).toBe('Seulement fr');
     expect(I.t('test.nope', {}, 'en')).toBe('test.nope');
@@ -83,13 +83,13 @@ describe('t()', () => {
 });
 
 describe('detect()', () => {
-  it('meilleure correspondance, repli fr', () => {
+  it('meilleure correspondance, repli en (tâche 3 langues: était fr; détails dans i18n-detect.test.js)', () => {
     expect(I.detect(['en-US', 'fr'])).toBe('en');
-    expect(I.detect(['es-ES', 'EN'])).toBe('en');
+    expect(I.detect(['zh-CN', 'EN'])).toBe('en');
     expect(I.detect(['fr-CA'])).toBe('fr');
-    expect(I.detect(['es'])).toBe('fr');
-    expect(I.detect([])).toBe('fr');
-    expect(I.detect(undefined)).toBe('fr');
+    expect(I.detect(['ja'])).toBe('en');
+    expect(I.detect([])).toBe('en');
+    expect(I.detect(undefined)).toBe('en');
   });
 });
 

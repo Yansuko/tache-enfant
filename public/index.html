@@ -149,12 +149,18 @@
 <script src="/events.js"></script>
 <script src="/shop.js"></script>
 <script src="/grades.js"></script>
+<script src="/levels.js"></script>
 <script src="/swipe.js"></script>
 <script src="/sun.js"></script>
 <script src="/themes.js"></script>
 <script src="/i18n.js"></script>
 <script src="/locales/fr.js"></script>
 <script src="/locales/en.js"></script>
+<script src="/locales/es.js"></script>
+<script src="/locales/ar.js"></script>
+<script src="/locales/de.js"></script>
+<script src="/locales/it.js"></script>
+<script src="/locales/pt.js"></script>
 <script>
 // ── Apparence: variables du thème sur :root, data-theme/data-mode sur <html>, theme-color ──
 // Choix de l'appareil (localStorage dk-appearance), sinon prefers-color-scheme, sinon Auto (coucher du soleil).
@@ -328,8 +334,10 @@ let statsCharts = {};     // instances de Chart.js stockées pour mises à jour
 // stats notes / récompenses / sanctions (getGradeStats, getRewardStats, getSanctionStats)
 let xs = { tab: 'grades', start: '', end: '', family: false, data: null, err: '', req: 0 };
 
-// ── langue: dk-lang (choix enregistré), sinon langue du navigateur; I18n absent (jsdom sans scripts externes): clés ──
+// ── langue: dk-lang (choix enregistré; 'auto' = suivre le système), sinon langue du système; I18n absent (jsdom): clés ──
 const LANG_KEY = 'dk-lang';
+const systemLanguage = () => I18n.detect(navigator.languages?.length ? navigator.languages : [navigator.language]);
+let sentSystemLang = null;   // langue du système déjà transmise au serveur (X-Lang-System) pendant cette session
 const t = (key, params) => globalThis.I18n ? I18n.t(key, params) : key;
 // Applique une langue sans rechargement: <html lang/dir>, titre, textes statiques du cadre, puis re-rendu.
 // le service worker affiche ses propres textes (notification sans contenu, bouton « Ouvrir ») dans cette langue
@@ -347,12 +355,14 @@ function applyLanguage(code, rerender = true) {
 {
   let saved = null;
   try { saved = localStorage.getItem(LANG_KEY); } catch {}
-  if (window.I18n) applyLanguage(I18n.known(saved) ? saved : I18n.detect(navigator.languages || [navigator.language]), false);
+  if (window.I18n) applyLanguage(I18n.known(saved) ? saved : systemLanguage(), false);
 }
 
 const today = () => new Date().toLocaleDateString('fr-CA');
-const LVL_XP = 100;
-const level = xp => Math.floor(xp / LVL_XP) + 1;
+// Niveaux: tableau de l'enfant > défaut de la famille > 100 XP par niveau (public/levels.js); l'XP reste le total cumulé
+const levelCosts = c => Levels.costsFor(c, state?.levelDefault);
+const levelProgress = c => Levels.progress(c?.xp || 0, levelCosts(c));
+const level = c => levelProgress(c).level;
 // ponytail: barème fixe 16+/20 → 50 XP + 10 or, 12+ → 30 XP + 5 or, sinon 10 XP de participation ; rendre configurable si demandé
 function gradeReward(note) {
   const n = parseFloat(String(note).replace(',', '.'));
@@ -366,7 +376,8 @@ function nextReward(gold, rewards) {
 const eventMult = c => state?.events?.length ? Events.activeMultipliers(state.events, c?.id, Events.parisDay()) : { xpMult: 1, goldMult: 1, names: [] };
 const multLabel = m => window.I18n ? I18n.fmtNumber(m) : String(m).replace('.', ',');
 const multText = m => [m.xpMult > 1 ? t('ui.event.xpMult', { mult: multLabel(m.xpMult) }) : '', m.goldMult > 1 ? t('ui.event.goldMult', { mult: multLabel(m.goldMult) }) : ''].filter(Boolean).join(' · ');
-const loot = (xp, gold) => `<span class="tag tag-accent-2" style="margin-top:4px">+${esc(xp)} XP</span> <span class="tag tag-accent" style="margin-top:4px">+${esc(gold)} 🪙</span>`;
+// nombres signés (+10, -5): toujours ltr, sinon le signe passe à droite en arabe (« 10+ »)
+const loot = (xp, gold) => `<span class="tag tag-accent-2" dir="ltr" style="margin-top:4px">+${esc(xp)} XP</span> <span class="tag tag-accent" dir="ltr" style="margin-top:4px">+${esc(gold)} 🪙</span>`;
 // flèches de texte (← →): retournées en droite-à-gauche par la classe .rtl-flip (les chevrons ‹ › le sont par Unicode)
 const flipArrows = html => html.replace(/[←→]/g, '<span class="rtl-flip">$&</span>');
 function esc(s) {
@@ -584,15 +595,20 @@ async function api(action, body = {}) {
 
   console.log(`[API-${action}] Token: window=${hasWindowToken}, local=${hasLocalToken}, header=${!!authHeader.Authorization}`);
 
+  // langue du système: à la connexion, puis une fois par session et à chaque changement (le serveur la note sans
+  // réécrire le profil à chaque synchro)
+  const sys = window.I18n ? systemLanguage() : '';
+  const sendSys = sys && (sys !== sentSystemLang || !authHeader.Authorization || ['login', 'signup', 'unlockChildDirect'].includes(action));
   const res = await fetch('/api', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Lang': window.I18n ? I18n.getLocale() : 'fr', ...authHeader },
+    headers: { 'Content-Type': 'application/json', 'X-Lang': window.I18n ? I18n.getLocale() : 'fr', ...(sendSys ? { 'X-Lang-System': sys } : {}), ...authHeader },
     body: JSON.stringify({ action, ...body }),
   });
   let json = {};
   try { json = await res.json(); } catch {}
   if (action === 'saveFamily') console.log(`[API] Response status: ${res.status}, ok: ${res.ok}`);
   if (!res.ok) throw (json.error || t('ui.common.httpError', { status: res.status }));
+  if (sendSys && authHeader.Authorization) sentSystemLang = sys;
   stampBases(json);
   return json;
 }
@@ -638,12 +654,20 @@ function logAction(actionType, target, details = {}, status = 'success') {
   if (state.actionLog.length > 10000) state.actionLog = state.actionLog.slice(-10000);
 }
 
+// famille active mémorisée sur l'appareil: retrouvée au rechargement / à la connexion (sinon la première)
+const ACTIVE_FAMILY_KEY = 'dk-active-family';
+function rememberedFamily() {
+  let id = null; try { id = localStorage.getItem(ACTIVE_FAMILY_KEY); } catch {}
+  return Math.max(0, families.findIndex(f => f.id === id));
+}
 function setActiveFamily(i) {
   drafts = {};   // saisies « À valider » propres à la famille quittée
   activeFamily = Math.max(0, Math.min(i, families.length - 1));
   state = families[activeFamily] || null;
   if (state) {
     normalizeFamilyData(state);
+    lastSyncedSig = stateSig();   // copie reçue du serveur: la synchro ne la renvoie pas (seul un changement local l'est)
+    try { localStorage.setItem(ACTIVE_FAMILY_KEY, state.id); } catch {}
     state.role ??= 'enfant'; state.tab ??= 'accueil'; state.activeChild ??= 0;
     // Generate missing child IDs (for children created before ID generation was implemented)
     let needsSave = false;
@@ -764,8 +788,9 @@ async function persistFamily() {
   console.log(`[PERSIST-START-${persistId}] ${persistTime} Starting persistFamily`);
   while (dirty) {
     dirty = false;
+    const fam = state;   // famille envoyée: la réponse lui revient même si l'utilisateur a changé de famille pendant l'envoi
     try {
-      const payload = { family: stripUi(state) };
+      const payload = { family: stripUi(fam) };
       normalizeFamilyData(payload.family);
       if (!scaleDirty) delete payload.family.gradeScale;   // remplacé en entier par le serveur: ne pas écraser la version d'un autre appareil
 
@@ -812,8 +837,8 @@ async function persistFamily() {
       for (let i = 0; i < (res.family.children || []).length; i++) {
         const remoteChild = res.family.children[i];
         let mergedChild = { ...remoteChild };
-        if (state.children && state.children[i]) {
-          const localChild = state.children[i];
+        if (fam.children && fam.children[i]) {
+          const localChild = fam.children[i];
           mergedChild.tasks = Rollover.mergeValidations(remoteChild.tasks, localChild.tasks);
           // quête cochée pendant l'envoi: sinon la coche est perdue alors que sa demande est gardée (l'enfant recoche → doublon)
           const sentChild = (sent.children || []).find(c => c.id === localChild.id);
@@ -832,37 +857,38 @@ async function persistFamily() {
         members: res.family.members,
         memberInfo: res.family.memberInfo,
         children: mergedChildren,  // Use merged children that preserve local approvals
-        requests: res.family.requests !== undefined ? res.family.requests : state.requests,
-        gradeRequests: res.family.gradeRequests !== undefined ? res.family.gradeRequests : state.gradeRequests,
-        sanctionsList: res.family.sanctionsList !== undefined ? res.family.sanctionsList : state.sanctionsList,
-        proposals: res.family.proposals !== undefined ? res.family.proposals : state.proposals,
-        rewards: res.family.rewards !== undefined ? res.family.rewards : state.rewards,
-        questList: res.family.questList !== undefined ? res.family.questList : state.questList,
-        taskRequests: res.family.taskRequests !== undefined ? res.family.taskRequests : state.taskRequests,
-        actionLog: res.family.actionLog !== undefined ? res.family.actionLog : state.actionLog,
-        reminders: res.family.reminders !== undefined ? res.family.reminders : state.reminders,
-        events: res.family.events !== undefined ? res.family.events : state.events,
-        gradeScale: res.family.gradeScale !== undefined ? res.family.gradeScale : state.gradeScale,
+        requests: res.family.requests !== undefined ? res.family.requests : fam.requests,
+        gradeRequests: res.family.gradeRequests !== undefined ? res.family.gradeRequests : fam.gradeRequests,
+        sanctionsList: res.family.sanctionsList !== undefined ? res.family.sanctionsList : fam.sanctionsList,
+        proposals: res.family.proposals !== undefined ? res.family.proposals : fam.proposals,
+        rewards: res.family.rewards !== undefined ? res.family.rewards : fam.rewards,
+        questList: res.family.questList !== undefined ? res.family.questList : fam.questList,
+        taskRequests: res.family.taskRequests !== undefined ? res.family.taskRequests : fam.taskRequests,
+        actionLog: res.family.actionLog !== undefined ? res.family.actionLog : fam.actionLog,
+        reminders: res.family.reminders !== undefined ? res.family.reminders : fam.reminders,
+        events: res.family.events !== undefined ? res.family.events : fam.events,
+        gradeScale: res.family.gradeScale !== undefined ? res.family.gradeScale : fam.gradeScale,
         updatedAt: res.family.updatedAt,
         day: res.family.day,
-        dailyBonus: res.family.dailyBonus
+        dailyBonus: res.family.dailyBonus,
+        levelDefault: res.family.levelDefault   // défaut de niveaux de la famille (calculé par le serveur)
       };
       // Modifications locales faites pendant l'envoi (ex. ajout puis suppression rapide): rejouées sur la réponse,
       // sinon elle les écrase et la boucle renvoie l'ancien état au serveur (l'élément supprimé revient).
       for (const k of ['requests', 'gradeRequests', 'sanctionsList', 'proposals', 'rewards', 'questList', 'taskRequests', 'actionLog', 'reminders', 'events'])
-        serverFields[k] = rebaseList(serverFields[k], sent[k], state[k]);
-      Object.assign(state, serverFields);
+        serverFields[k] = rebaseList(serverFields[k], sent[k], fam[k]);
+      Object.assign(fam, serverFields);
       const sentDel = payload.family.remindersDeleted || [];   // suppressions de rappels prises en compte par le serveur
-      if (sentDel.length) state.remindersDeleted = (state.remindersDeleted || []).filter(id => !sentDel.includes(id));
+      if (sentDel.length) fam.remindersDeleted = (fam.remindersDeleted || []).filter(id => !sentDel.includes(id));
       if (payload.family.gradeScale) scaleDirty = false;
       const evDel = payload.family.eventsDeleted || [];
-      if (evDel.length) state.eventsDeleted = (state.eventsDeleted || []).filter(id => !evDel.includes(id));
-      console.log(`[PERSIST-MERGE-${persistId}] After merge - requests:`, JSON.stringify(state.requests?.map(r => ({ child: r.child, name: r.name, status: r.status }))?.slice(0, 3) || []));
-      console.log(`[PERSIST-MERGE-${persistId}] After merge - sanctionsList:`, JSON.stringify(state.sanctionsList?.map(s => ({ name: s.name, gold: s.gold }))?.slice(0, 3) || []));
-      console.log(`[PERSIST-MERGE-ACTIONLOG-${persistId}] After merge - actionLog:`, state.actionLog?.length || 0, 'entries');
-      console.log(`[PERSIST-MERGE] After merge: requests=${state.requests?.length || 0}, sanctionsList=${state.sanctionsList?.length || 0}`);
+      if (evDel.length) fam.eventsDeleted = (fam.eventsDeleted || []).filter(id => !evDel.includes(id));
+      console.log(`[PERSIST-MERGE-${persistId}] After merge - requests:`, JSON.stringify(fam.requests?.map(r => ({ child: r.child, name: r.name, status: r.status }))?.slice(0, 3) || []));
+      console.log(`[PERSIST-MERGE-${persistId}] After merge - sanctionsList:`, JSON.stringify(fam.sanctionsList?.map(s => ({ name: s.name, gold: s.gold }))?.slice(0, 3) || []));
+      console.log(`[PERSIST-MERGE-ACTIONLOG-${persistId}] After merge - actionLog:`, fam.actionLog?.length || 0, 'entries');
+      console.log(`[PERSIST-MERGE] After merge: requests=${fam.requests?.length || 0}, sanctionsList=${fam.sanctionsList?.length || 0}`);
       console.log(`[SAVE] Success`);
-      lastSyncedSig = stateSig();
+      if (fam === state) lastSyncedSig = stateSig();   // famille quittée pendant l'envoi: la signature reste celle de la famille affichée
       toast(false);
     }
     catch (e) {
@@ -911,6 +937,7 @@ function taskRow(task, i, small) {
 
 function screenAccueil() {
   const c = child();
+  const lp = levelProgress(c);
   return `
   <div style="padding:22px 20px 4px;display:flex;align-items:flex-start;justify-content:space-between">
     <div>
@@ -921,16 +948,16 @@ function screenAccueil() {
   </div>
   <div style="margin:12px 20px 0;padding:12px 16px;border-radius:var(--radius-lg);background:var(--tint-accent-2);display:flex;flex-direction:column;gap:6px">
     <div style="display:flex;align-items:baseline;justify-content:space-between">
-      <span style="font-family:var(--font-heading);font-size:16px;color:var(--color-accent-2-800)">${esc(t('ui.home.level', { level: level(c.xp) }))}</span>
-      <span style="font-size:12px;color:var(--color-accent-2-800)">${c.xp % LVL_XP}/${LVL_XP} XP</span>
+      <span style="font-family:var(--font-heading);font-size:16px;color:var(--color-accent-2-800)">${esc(t('ui.home.level', { level: lp.level }))}</span>
+      <span style="font-size:12px;color:var(--color-accent-2-800)">${lp.into}/${lp.need} XP</span>
     </div>
     <div style="height:8px;border-radius:999px;background:color-mix(in srgb, var(--color-accent-2-500) 30%, transparent);overflow:hidden">
-      <div style="height:100%;width:${(c.xp % LVL_XP) / LVL_XP * 100}%;background:var(--color-accent-2-600);border-radius:999px"></div>
+      <div style="height:100%;width:${lp.pct}%;background:var(--color-accent-2-600);border-radius:999px"></div>
     </div>
   </div>
   ${(() => {
     const m = eventMult(c), txt = multText(m);
-    return m.names.length && txt ? `<div class="event-banner" role="status" style="margin:10px 20px 0;padding:10px 14px;border-radius:var(--radius-lg);background:var(--tint-accent);color:var(--color-accent-800);font-family:var(--font-heading);font-size:15px;overflow-wrap:anywhere">🎉 ${esc(m.names.join(', '))}: ${txt}</div>` : '';
+    return m.names.length && txt ? `<div class="event-banner" role="status" style="margin:10px 20px 0;padding:10px 14px;border-radius:var(--radius-lg);background:var(--tint-accent);color:var(--color-accent-800);font-family:var(--font-heading);font-size:15px;overflow-wrap:anywhere">🎉 ${esc(m.names.join(I18n.sep()))}: ${txt}</div>` : '';
   })()}
   ${(() => {
     const daily = c.tasks.filter(t => (t.frequency || 'daily') === 'daily');
@@ -969,7 +996,7 @@ function screenAccueil() {
 
 // formulaire de note de l'enfant: conservé en cas de refus (render() redessine les champs)
 let gradeForm = {};
-const gradeHint = () => t('ui.grades.hint', { labels: (state.gradeScale?.length ? state.gradeScale : Grades.DEFAULT_SCALE).map(r => r.labels[0]).join(', ') });
+const gradeHint = () => t('ui.grades.hint', { labels: (state.gradeScale?.length ? state.gradeScale : Grades.DEFAULT_SCALE).map(r => r.labels[0]).join(I18n.sep()) });
 function screenNotes() {
   if (state) normalizeFamilyData(state);
   const c = child();
@@ -1044,7 +1071,7 @@ function screenNotes() {
 function screenRecompenses() {
   if (state) normalizeFamilyData(state);
   const c = child();
-  const lv = level(c.xp);
+  const lv = level(c);
   // Defensive: ensure requests is an array
   let requests = state.requests;
   if (requests && typeof requests === 'object' && !Array.isArray(requests)) {
@@ -1132,7 +1159,7 @@ function remindersBlock() {
     <div class="card elev-sm reminder-row" style="flex-direction:row;align-items:center;gap:10px;padding:12px">
       <div style="flex:1;min-width:0">
         <div class="card-title" style="font-size:14px">${esc(kids.find(k => k.id === r.childId)?.name || '?')} · ${esc(r.questName || t('ui.reminders.allQuests'))}</div>
-        <div style="font-size:12px;color:var(--color-text-muted)">${esc(t('ui.reminders.when', { days: r.days.map(dayName).join(', '), time: r.time }))}</div>
+        <div style="font-size:12px;color:var(--color-text-muted)">${esc(t('ui.reminders.when', { days: r.days.map(dayName).join(I18n.sep()), time: r.time }))}</div>
       </div>
       <input type="checkbox" data-action="toggle-reminder" data-i="${i}"${r.enabled ? ' checked' : ''} aria-label="${esc(t('ui.reminders.active'))}" style="width:22px;height:22px">
       <button class="btn btn-icon btn-ghost" data-action="del-reminder" data-i="${i}" aria-label="${esc(t('ui.reminders.delete'))}">✕</button>
@@ -1162,7 +1189,7 @@ function eventsBlock() {
     <div class="card elev-sm event-row" style="flex-direction:row;align-items:center;gap:10px;padding:12px">
       <div style="flex:1;min-width:0">
         <div class="card-title" style="font-size:14px;overflow-wrap:anywhere">${esc(ev.name)} · ${esc(multText(ev) || t('ui.events.noBonus'))}</div>
-        <div style="font-size:12px;color:var(--color-text-muted)">${esc(xsDay(ev.start))} ${flipArrows('→')} ${esc(xsDay(ev.end))} · ${esc(ev.childIds?.length ? ev.childIds.map(id => kids.find(k => k.id === id)?.name || '?').join(', ') : t('ui.events.allChildren'))}</div>
+        <div style="font-size:12px;color:var(--color-text-muted)">${esc(xsDay(ev.start))} ${flipArrows('→')} ${esc(xsDay(ev.end))} · ${esc(ev.childIds?.length ? ev.childIds.map(id => kids.find(k => k.id === id)?.name || '?').join(I18n.sep()) : t('ui.events.allChildren'))}</div>
       </div>
       <button class="btn btn-icon btn-ghost" data-action="edit-event" data-i="${i}" aria-label="${esc(t('ui.events.edit'))}">✎</button>
       <button class="btn btn-icon btn-ghost" data-action="del-event" data-i="${i}" aria-label="${esc(t('ui.events.delete'))}">✕</button>
@@ -1322,7 +1349,7 @@ function screenSanctions() {
         const childName = c ? c.name : t('ui.sanctions.child');
         return `
       <div class="card elev-sm" style="flex-direction:row;align-items:center;gap:10px;padding:10px 14px">
-        <div style="flex:1;font-size:14px">${esc(s.name)} <span class="tag tag-accent">-${s.gold} 🪙</span></div>
+        <div style="flex:1;font-size:14px">${esc(s.name)} <span class="tag tag-accent" dir="ltr">-${s.gold} 🪙</span></div>
         <button class="btn btn-primary" data-action="apply-sanction" data-i="${i}">${esc(t('ui.sanctions.applyTo', { name: childName }))}</button>
         <button class="btn btn-icon btn-ghost" data-action="del-sanction-def" data-i="${i}" aria-label="${esc(t('ui.common.delete'))}">✕</button>
       </div>`;
@@ -1338,7 +1365,7 @@ function screenSanctions() {
       const c = child();
       return c && c.sanctions && Array.isArray(c.sanctions) ? c.sanctions.map(s => `
     <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;margin-top:10px;color:var(--color-text-muted)">
-      <span>${esc(s.motif)} · ${esc(c.name)}</span><span class="tag tag-accent">-${s.gold} 🪙</span>
+      <span>${esc(s.motif)} · ${esc(c.name)}</span><span class="tag tag-accent" dir="ltr">-${s.gold} 🪙</span>
     </div>`).join('') : '';
     })()}
   </div>
@@ -1350,7 +1377,7 @@ function screenSanctions() {
       <span style="font-size:14px">${r.icon} ${esc(r.name)}</span>
       <div style="display:flex;align-items:center;gap:6px"><span class="tag tag-outline">${r.cost} 🪙</span><span class="tag tag-neutral">${esc(t('ui.rewards.lvl', { level: r.lvl }))}</span><button class="btn btn-icon btn-ghost" data-action="del-reward" data-i="${i}" aria-label="${esc(t('ui.common.delete'))}">✕</button></div>
     </div>
-    ${state.children.length ? `<details style="margin:4px 0 6px;font-size:13px"><summary style="cursor:pointer;color:var(--color-text-muted)">${esc(t('ui.rewards.perChild'))}${r.childIds?.length ? ` · ${esc(t('ui.rewards.reservedFor', { names: state.children.filter(k => r.childIds.includes(k.id)).map(k => k.name).join(', ') }))}` : ''}${Object.keys(r.prices || {}).length ? ` · ${esc(t('ui.rewards.ownPrices'))}` : ''}</summary>
+    ${state.children.length ? `<details style="margin:4px 0 6px;font-size:13px"><summary style="cursor:pointer;color:var(--color-text-muted)">${esc(t('ui.rewards.perChild'))}${r.childIds?.length ? ` · ${esc(t('ui.rewards.reservedFor', { names: state.children.filter(k => r.childIds.includes(k.id)).map(k => k.name).join(I18n.sep()) }))}` : ''}${Object.keys(r.prices || {}).length ? ` · ${esc(t('ui.rewards.ownPrices'))}` : ''}</summary>
       <div style="display:flex;flex-direction:column;gap:6px;padding:8px 0">
         ${state.children.map(k => `
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
@@ -1378,7 +1405,7 @@ function screenSanctions() {
     <div class="kicker" style="padding-bottom:4px">${esc(t('ui.parentShop.history'))}</div>
     ${requests.filter(r => r && r.status === 'approved').reverse().slice(0, 30).map(r => `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px">
-      <span style="min-width:0;overflow-wrap:anywhere" dir="auto">${esc(r.icon || '🎁')} ${esc(r.name)} · ${esc(r.child)}</span><span class="tag tag-outline" style="white-space:nowrap">-${esc(r.cost)} 🪙</span>
+      <span style="min-width:0;overflow-wrap:anywhere" dir="auto">${esc(r.icon || '🎁')} ${esc(r.name)} · ${esc(r.child)}</span><span class="tag tag-outline" dir="ltr" style="white-space:nowrap">-${esc(r.cost)} 🪙</span>
     </div>`).join('') || `<p class="text-muted" style="margin:0;font-size:13px">${esc(t('ui.parentShop.noHistory'))}</p>`}
   </div>`;
 }
@@ -1572,7 +1599,7 @@ function screenEnfants() {
       <div class="task-icon">🧒</div>
       <div style="flex:1 1 140px">
         <div class="card-title" style="font-size:15px" dir="auto">${esc(c.name)}</div>
-        <span class="tag tag-accent-2" style="margin-top:4px">${esc(t('ui.children.level', { level: level(c.xp), xp: c.xp }))}</span>
+        <span class="tag tag-accent-2" style="margin-top:4px">${esc(t('ui.children.level', { level: level(c), xp: c.xp }))}</span>
         <span class="tag tag-accent" style="margin-top:4px;margin-inline-start:6px">🪙 ${c.gold}</span>
         <span class="tag ${c.pin ? 'tag-neutral' : 'tag-accent'}" style="margin-top:4px;margin-inline-start:6px">${esc(t(c.pin ? 'ui.children.pinSet' : 'ui.children.pinToCreate'))}</span>
       </div>
@@ -1626,7 +1653,7 @@ let scaleDraft = null, scaleErr = '';
 const scaleRows = () => scaleDraft || (state.gradeScale?.length ? state.gradeScale : Grades.DEFAULT_SCALE);
 // lit les lignes saisies: libellés séparés par des virgules, valeur décimale (virgule acceptée)
 const readScale = () => [...document.querySelectorAll('.scale-row')].map(row => ({
-  labels: row.querySelector('.scale-labels').value.split(',').map(l => l.trim()).filter(Boolean),
+  labels: row.querySelector('.scale-labels').value.split(/[,،]/).map(l => l.trim()).filter(Boolean),
   value: row.querySelector('.scale-value').value.trim().replace(',', '.'),
 }));
 // mêmes règles que le serveur (cleanGradeScale): message d'erreur ou '' si valide
@@ -1680,44 +1707,36 @@ async function changeAppearance(cid, patch) {
   catch (e) { flash(t('ui.appearance.saveFailed', { error: e })); }
 }
 // ── Langue du profil: même principe que l'apparence (setLanguage, le profil actif fait foi, recopié dans dk-lang).
-// Langue propre à l'appareil (celle d'avant toute connexion) mise de côté sous DEVICE_LANG_KEY: un profil sans langue
-// retrouve celle de l'appareil, jamais celle du profil précédent.
-const DEVICE_LANG_KEY = 'dk-lang-device';
-const deviceLanguage = () => {
-  let own = null;
-  try { own = localStorage.getItem(DEVICE_LANG_KEY) ?? localStorage.getItem(LANG_KEY); } catch {}
-  return I18n.known(own) ? own : I18n.detect(navigator.languages || [navigator.language]);
-};
-// Profil de la personne connectée (compte parent, ou enfant connecté par PIN): sans langue, on y enregistre une fois
-// celle de l'appareil (push et e-mails dans la bonne langue); une langue existante n'est jamais écrasée.
-const languageRegistered = new Set();
-function registerOwnLanguage() {
-  if (!token || !me) return;
-  const kid = /enfant\.local$/.test(me.email || '');
-  const own = kid ? state?.children?.find(c => c.name === me.name) : me;
-  const key = me.email + '|' + (own?.id || '');
-  if (!own || (kid && !own.id) || own.language || languageRegistered.has(key)) return;   // même une langue inconnue ici
-  languageRegistered.add(key);
-  own.language = deviceLanguage();
-  api('setLanguage', kid ? { language: own.language, childId: own.id } : { language: own.language }).catch(() => languageRegistered.delete(key));
-}
+// language 'auto' (ou absente) = langue du système (navigator.languages), suivie en direct; sinon choix explicite.
+// Le serveur note la langue du système (en-tête X-Lang-System) pour les push et e-mails des profils en auto: l'interface
+// d'un profil en auto (ou avec une langue inconnue ici) affiche donc exactement celle-là, jamais celle du profil précédent.
+const isAutoLang = l => l == null || l === 'auto';
+try { localStorage.removeItem('dk-lang-device'); } catch {}   // ancienne « langue de l'appareil »: remplacée par le système
 function syncLanguage() {   // renvoie true si la langue affichée a changé (sans re-rendu)
   if (!window.I18n) return false;
-  let code = activeProfile()?.language;
-  try {
-    if (localStorage.getItem(DEVICE_LANG_KEY) === null) localStorage.setItem(DEVICE_LANG_KEY, localStorage.getItem(LANG_KEY) || '');
-  } catch {}
-  if (!I18n.known(code)) code = deviceLanguage();
-  try { if (localStorage.getItem(LANG_KEY) !== code) localStorage.setItem(LANG_KEY, code); } catch {}
-  registerOwnLanguage();
+  const pref = activeProfile()?.language;
+  const code = I18n.known(pref) ? pref : systemLanguage();
+  const saved = isAutoLang(pref) ? 'auto' : code;
+  try { if (localStorage.getItem(LANG_KEY) !== saved) localStorage.setItem(LANG_KEY, saved); } catch {}
   if (code === I18n.getLocale()) return false;
   applyLanguage(code, false);
   return true;
 }
-// cid: id de l'enfant réglé ('' = compte parent connecté)
+// Langue du système changée (languagechange, retour au premier plan): appliquée sans rechargement si on la suit.
+function followSystemLanguage() {
+  if (!window.I18n) return;
+  if (me) { if (syncLanguage()) { if (editingForm()) langRenderPending = true; else render(); } return; }
+  let saved = null;
+  try { saved = localStorage.getItem(LANG_KEY); } catch {}
+  const code = I18n.known(saved) ? saved : systemLanguage();
+  if (code !== I18n.getLocale()) applyLanguage(code);
+}
+addEventListener('languagechange', followSystemLanguage);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) followSystemLanguage(); });
+// cid: id de l'enfant réglé ('' = compte parent connecté); code 'auto' = revenir à la langue du système
 async function changeLanguage(cid, code) {
   const prof = cid ? state.children.find(c => c.id === cid) : me;
-  if (!prof || !I18n.known(code)) return;
+  if (!prof || !(code === 'auto' || I18n.known(code))) return;
   prof.language = code;
   syncLanguage();   // application immédiate si c'est le profil affiché
   try { await api('setLanguage', cid ? { language: code, childId: cid } : { language: code }); }
@@ -1730,7 +1749,7 @@ function appearanceBlock(target) {   // target: enfant réglé par un parent, si
   const a = Themes.normalizeAppearance(prof?.appearance || (own ? readAppearance() : null));
   const fam = document.documentElement.dataset.mode === 'dark' ? 'dark' : 'light';
   const pressed = on => `aria-pressed="${on}"`;
-  const lang = window.I18n ? I18n.getLocale() : 'fr', nameOf = x => x.names[lang] || x.names.fr;
+  const lang = window.I18n ? I18n.getLocale() : 'fr', nameOf = x => x.names[lang] || x.names.en || x.names.fr;
   const themeSelect = (family, key, label) => {
     const list = Themes.THEMES.filter(th => th.family === family);
     return list.length < 2 ? '' : `<div class="field" style="margin:0"><label for="ap-${key}-${esc(cid)}">${esc(label)}</label>
@@ -1742,8 +1761,8 @@ function appearanceBlock(target) {   // target: enfant réglé par un parent, si
   return `<div class="ap" ${own ? 'id="ap-self" ' : ''}data-ap="${esc(cid)}" style="display:flex;flex-direction:column;gap:10px">
     ${own ? '' : `<div class="card-title" style="font-size:16px;overflow-wrap:anywhere">${esc(t('ui.appearance.of', { name: target.name }))}</div>`}
     <div class="field" style="margin:0"><label for="ap-lang-${esc(cid)}">${esc(t('ui.appearance.language'))}</label>
-      <select class="input" id="ap-lang-${esc(cid)}" data-ap-lang="1" style="width:100%">${Object.entries(window.I18n ? I18n.LOCALES : {}).map(([code, l]) =>
-        `<option value="${esc(code)}" lang="${esc(code)}" dir="${esc(l.dir)}"${code === (I18n.known(prof?.language) ? prof.language : lang) ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}</select></div>
+      <select class="input" id="ap-lang-${esc(cid)}" data-ap-lang="1" style="width:100%"><option value="auto"${isAutoLang(prof?.language) ? ' selected' : ''}>${esc(t('ui.lang.auto'))}</option>${Object.entries(window.I18n ? I18n.LOCALES : {}).map(([code, l]) =>
+        `<option value="${esc(code)}" lang="${esc(code)}" dir="${esc(l.dir)}"${!isAutoLang(prof?.language) && code === (I18n.known(prof?.language) ? prof.language : lang) ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}</select></div>
     <div class="field" style="margin:0"><label>${esc(t('ui.appearance.mode'))}</label>
       <div class="seg ap-seg">${[['auto', 'ui.appearance.auto'], ['light', 'ui.appearance.light'], ['dark', 'ui.appearance.dark']].map(([v, k]) =>
         `<button type="button" class="seg-opt" data-action="ap-mode" data-v="${v}" ${pressed(a.mode === v)}>${esc(t(k))}</button>`).join('')}</div>
@@ -1777,7 +1796,7 @@ function scaleBlock() {
       <p class="text-muted" style="font-size:12px;margin:0">${esc(t('ui.scale.help'))}</p>
       ${scaleRows().map((r, i) => `
       <div class="scale-row" style="display:flex;gap:6px;align-items:center">
-        <input class="input scale-labels" dir="auto" aria-label="${esc(t('ui.scale.labelsAria'))}" value="${esc(r.labels.join(', '))}" placeholder="${esc(t('ui.scale.labelsPlaceholder'))}" style="flex:1;min-width:0">
+        <input class="input scale-labels" dir="auto" aria-label="${esc(t('ui.scale.labelsAria'))}" value="${esc(r.labels.join(I18n.sep()))}" placeholder="${esc(t('ui.scale.labelsPlaceholder'))}" style="flex:1;min-width:0">
         <input class="input scale-value" aria-label="${esc(t('ui.scale.valueAria'))}" inputmode="decimal" value="${esc(String(r.value).replace('.', ','))}" style="width:64px">
         <button class="btn btn-icon btn-ghost" data-action="del-scale-row" data-i="${i}" aria-label="${esc(t('ui.scale.delete'))}">✕</button>
       </div>`).join('')}
@@ -1785,6 +1804,65 @@ function scaleBlock() {
       <button class="btn btn-ghost btn-block" data-action="add-scale-row">${esc(t('ui.scale.add'))}</button>
       <button class="btn btn-primary btn-block" data-action="save-scale">${esc(t('ui.scale.save'))}</button>
       <button class="btn btn-secondary btn-block" data-action="reset-scale">${esc(t('ui.scale.reset'))}</button>
+    </div>
+  </div>`;
+}
+// ── Réglages > Niveaux: tableau de coûts par enfant (setLevelCosts). Brouillon local par enfant, créé à la
+// première saisie (sinon le tableau enregistré, à jour à la synchro), conservé au re-rendu jusqu'à « Enregistrer ».
+let lvDrafts = {}, lvErr = null, lvMsg = null;   // lvErr/lvMsg: { key, … } de l'enfant concerné
+const lvKey = c => c.id || c.name;
+const lvFresh = c => ({ rows: levelCosts(c).map(String), start: '', step: '', gold: String(Levels.goldFor(c)) });
+const lvDraft = (c, create) => lvDrafts[lvKey(c)] || (create ? (lvDrafts[lvKey(c)] = lvFresh(c)) : lvFresh(c));
+const lvParse = v => (String(v).trim() === '' ? NaN : Number(v));
+// XP totale pour atteindre chaque niveau (null dès qu'une ligne est invalide)
+const lvTotals = rows => { let sum = 0; return rows.map(v => (sum = sum === null || Levels.validate([lvParse(v)]).length ? null : sum + lvParse(v))); };
+const lvTotalText = n => (n === null ? t('ui.levels.totalNone') : t('ui.levels.total', { xp: n }));
+const lvRowText = i => t('ui.levels.row', { from: i + 1, to: i + 2 });
+function levelsBlock() {
+  const c = child();
+  if (!c) return `<p class="text-muted" style="margin:10px 20px">${esc(t('ui.children.none'))}</p>`;
+  const key = lvKey(c), d = lvDraft(c), totals = lvTotals(d.rows), lp = levelProgress(c);
+  const err = lvErr?.key === key ? lvErr : null, msg = lvMsg?.key === key ? lvMsg.text : '';
+  const bad = new Set((err?.list || []).filter(e => e.code === 'value').map(e => e.index)), goldBad = !!err?.gold;
+  const gold = Levels.goldFor(c);
+  const bonus = gold ? t('ui.levels.bonus', { gold, max: gold * Levels.MAX_REWARDED_LEVELS }) : t('ui.levels.bonusNone');
+  const source = c.levelCosts ? 'ui.levels.sourceOwn' : Levels.validate(state.levelDefault).length ? 'ui.levels.sourceDefault' : 'ui.levels.sourceFamily';
+  return `
+  <div style="padding:0 20px">${childSeg()}</div>
+  <div style="padding:10px 20px 0;display:flex;flex-direction:column;gap:8px" class="lv" data-lv-key="${esc(key)}">
+    <div class="card elev-sm" style="gap:6px">
+      <p id="lv-status" style="margin:0;font-size:16px;overflow-wrap:anywhere">${esc(t(source, { name: c.name }))} ${esc(t('ui.levels.current', { level: lp.level, xp: c.xp || 0 }))}</p>
+      <p class="text-muted" style="font-size:13px;margin:0">${esc(t('ui.levels.help'))} ${esc(bonus)}</p>
+    </div>
+    <div class="card elev-sm" style="gap:6px">
+      <div class="field" style="margin:0"><label for="lv-gold">${esc(t('ui.levels.gold'))}</label><input class="input" id="lv-gold" type="number" inputmode="numeric" min="0" max="1000" step="1" value="${esc(d.gold)}" aria-describedby="lv-gold-help${goldBad ? ' lv-error' : ''}"${goldBad ? ' aria-invalid="true"' : ''}></div>
+      <p id="lv-gold-help" class="text-muted" style="font-size:13px;margin:0">${esc(t('ui.levels.goldHelp'))}</p>
+    </div>
+    <div class="card elev-sm" style="gap:8px">
+      <div class="card-title" style="font-size:16px">${esc(t('ui.levels.genTitle'))}</div>
+      <p class="text-muted" style="font-size:13px;margin:0">${esc(t('ui.levels.genHelp'))}</p>
+      <div class="lv-gen">
+        <div class="field" style="margin:0"><label for="lv-start">${esc(t('ui.levels.start'))}</label><input class="input" id="lv-start" type="number" inputmode="numeric" min="1" max="100000" step="1" value="${esc(d.start)}"></div>
+        <div class="field" style="margin:0"><label for="lv-step">${esc(t('ui.levels.step'))}</label><input class="input" id="lv-step" type="number" inputmode="numeric" min="0" max="100000" step="1" value="${esc(d.step)}"></div>
+      </div>
+      <button class="btn btn-secondary btn-block" data-action="lv-apply">${esc(t('ui.levels.apply'))}</button>
+    </div>
+    <div class="card elev-sm" style="gap:8px">
+      <div class="card-title" style="font-size:16px">${esc(t('ui.levels.tableTitle'))}</div>
+      <p class="text-muted" style="font-size:13px;margin:0">${esc(t('ui.levels.tableHelp'))}</p>
+      ${d.rows.map((v, i) => `
+      <div class="lv-row">
+        <div class="lv-head"><label for="lv-cost-${i}">${flipArrows(esc(lvRowText(i)))}</label><span class="lv-cum text-muted">${esc(lvTotalText(totals[i]))}</span></div>
+        <div class="lv-line">
+          <input class="input lv-cost" id="lv-cost-${i}" data-i="${i}" type="number" inputmode="numeric" min="1" max="100000" step="1" value="${esc(v)}"${bad.has(i) ? ' aria-invalid="true" aria-describedby="lv-error"' : ''}>
+          <button class="btn btn-icon btn-ghost" data-action="lv-del" data-i="${i}" aria-label="${esc(t('ui.levels.delete', { row: lvRowText(i) }))}"${d.rows.length < 2 ? ' disabled' : ''}>✕</button>
+        </div>
+      </div>`).join('')}
+      <button class="btn btn-ghost btn-block" data-action="lv-add"${d.rows.length >= 99 ? ' disabled' : ''}>${esc(t('ui.levels.add'))}</button>
+      ${err ? `<div id="lv-error" role="alert" class="lv-error">${err.texts.map(x => `<p style="margin:0">${flipArrows(esc(x))}</p>`).join('')}</div>` : ''}
+      ${msg ? `<p id="lv-msg" role="status" style="margin:0;font-size:16px">${esc(msg)}</p>` : ''}
+      <button class="btn btn-primary btn-block" data-action="lv-save">${esc(t('ui.levels.save'))}</button>
+      <button class="btn btn-secondary btn-block" data-action="lv-reset">${esc(t('ui.levels.reset'))}</button>
     </div>
   </div>`;
 }
@@ -1858,6 +1936,7 @@ const SETTINGS = [   // [id, clé du titre, contenu]
   }],
   ['children', 'ui.settings.children', screenEnfants],
   ['scale', 'ui.settings.scale', scaleBlock],
+  ['levels', 'ui.settings.levels', levelsBlock],
 ];
 function screenReglages() {
   if (state) normalizeFamilyData(state);
@@ -2072,7 +2151,7 @@ function renderStatsCharts() {
               <div style="font-size:12px;margin-bottom:4px;display:flex;align-items:center;gap:6px">
                 <span>${esc(x.icon)}</span>
                 <span style="flex:1" dir="auto">${esc(x.name || t('ui.stats.noName'))}</span>
-                <span style="font-weight:bold;color:var(--color-accent-800)">${x.count}x</span>
+                <span style="font-weight:bold;color:var(--color-accent-800)">${x.count}×</span>
               </div>
               <div style="width:100%;height:16px;background:var(--tint-neutral);border-radius:4px;overflow:hidden">
                 <div style="width:${pct}%;height:100%;background:var(--color-accent-2-500)"></div>
@@ -2275,7 +2354,7 @@ function xsHtml() {
     body = `
       ${s.mostCommon ? `<div class="xs-badge">${esc(t('ui.xs.mostCommon'))} <b>${esc(s.mostCommon)}</b> (${s.byMotif[s.mostCommon].count}×)</div>` : ''}
       <div class="xs-boxes">${xsBox(head('ui.xs.sanctions'), s.totalCount)}${xsBox(head('ui.xs.goldLost'), s.totalGoldLost + ' 🪙', 'var(--color-accent-700)')}${xsBox(head('ui.xs.average2'), s.avgGoldPerSanction + ' 🪙')}${xsFreq(s.frequency)}</div>
-      <div class="card elev-sm xs-card"><div class="xs-title">${esc(t('ui.xs.sanctions'))}</div>${xsTable([...childCol, head('ui.stats.date'), head('ui.xs.motif'), head('ui.xs.goldLost')], s.sanctions.slice().reverse().map(x => [...childCell(x), esc(xsDay(x.date)), esc(x.motif), '−' + x.gold + ' 🪙']))}</div>`;
+      <div class="card elev-sm xs-card"><div class="xs-title">${esc(t('ui.xs.sanctions'))}</div>${xsTable([...childCol, head('ui.stats.date'), head('ui.xs.motif'), head('ui.xs.goldLost')], s.sanctions.slice().reverse().map(x => [...childCell(x), esc(xsDay(x.date)), esc(x.motif), '<span dir="ltr">−' + x.gold + ' 🪙</span>']))}</div>`;
   }
   const title = xs.family ? t('ui.xs.familyTitle') : t('ui.xs.childTitle', { name: kids[statsChildIndex]?.name || '' });
   return `
@@ -2349,7 +2428,29 @@ function setNav(html) {
 }
 
 let langRenderPending = false;
+// Champ de saisie réel (texte, nombre, liste déroulante, zone de texte, contenteditable): seul lui, focalisé ou modifié,
+// protège une saisie en cours. Un bouton, un lien, une pastille ou un radio de sélecteur n'en est pas un.
+const TEXT_FIELD = 'textarea, select, [contenteditable]:not([contenteditable="false"]), input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=reset]):not([type=range]):not([type=color]):not([type=file]):not([type=image])';
+// Focus clavier conservé au re-rendu: sélecteur de l'élément équivalent (id, sinon data-action/données/name/value)
+const FOCUS_ATTRS = ['data-action', 'data-section', 'data-child', 'data-i', 'data-id', 'data-tab', 'data-xs-tab', 'name', 'value'];
+function focusKey() {
+  const a = document.activeElement;
+  if (!a || a === document.body || a.matches(TEXT_FIELD)) return null;   // un champ de saisie garde son propre comportement
+  if (a.id) return '#' + CSS.escape(a.id);
+  const attrs = FOCUS_ATTRS.filter(n => a.hasAttribute(n));
+  return attrs.length ? a.tagName.toLowerCase() + attrs.map(n => `[${n}="${CSS.escape(a.getAttribute(n))}"]`).join('') : null;
+}
+function restoreFocus(key) {
+  const a = document.activeElement;
+  if (!key || (a && a !== document.body && a.isConnected)) return;
+  document.querySelector(key)?.focus({ preventScroll: true });
+}
 function render() {
+  const focus = focusKey();
+  renderScreen();
+  restoreFocus(focus);
+}
+function renderScreen() {
   langRenderPending = false;
   keepDrafts();
   console.log('[RENDER] Called - me:', !!me, 'families:', families.length, 'state:', !!state);
@@ -2469,7 +2570,7 @@ function replaceFamily(f) {
 function onAuthed(r, rememberMe = false) {
   token = r.token; localStorage.setItem(TOKEN_KEY, token);
   me = r.me; families = (r.families || []).map(f => { normalizeFamilyData(f); return f; }); parentUnlocked = true; authMsg = '';
-  if (families.length) { setActiveFamily(0); state.role = 'parent'; }
+  if (families.length) { setActiveFamily(rememberedFamily()); state.role = 'parent'; }
 
   // Save persistent session if "remember me" is checked
   if (rememberMe) {
@@ -2647,10 +2748,10 @@ const ACTIONS = {
           const m = eventMult(c);
           task.xpEarned = Events.applyMult(req.xp, m.xpMult);
           task.goldEarned = Events.applyMult(req.gold, m.goldMult);
-          const oldLevel = level(c.xp || 0);
+          const oldLevel = level(c);
           c.xp = (c.xp || 0) + task.xpEarned;
-          const newLevel = level(c.xp);
-          c.gold = (c.gold || 0) + task.goldEarned + Math.max(0, newLevel - oldLevel) * 50;
+          const newLevel = level(c);
+          c.gold = (c.gold || 0) + task.goldEarned + Levels.levelUpBonus(oldLevel, newLevel, Levels.goldFor(c));   // plafonné
           console.log(`[APPROVE] After: task.done=${task.done}, completedAt=${task.completedAt}`);
           maybeAwardDailyBonus(c);
           found = true;
@@ -2831,6 +2932,45 @@ const ACTIONS = {
     render();
   },
   'del-reward': el => { state.rewards.splice(+el.dataset.i, 1); },
+  'lv-apply': () => {
+    const c = child(), d = lvDraft(c, true), start = lvParse(d.start), step = lvParse(d.step);
+    lvMsg = null;
+    const ok = Number.isInteger(start) && start >= 1 && start <= 100000 && Number.isInteger(step) && step >= 0 && step <= 100000;
+    if (!ok) { lvErr = { key: lvKey(c), list: [], texts: [t('ui.levels.errGen')] }; return; }
+    lvErr = null;
+    d.rows = Levels.generate({ start, step, count: d.rows.length > 1 ? d.rows.length : 20 }).map(String);
+  },
+  'lv-add': () => { const d = lvDraft(child(), true); if (d.rows.length < 99) d.rows.push(d.rows.at(-1) || '100'); },
+  'lv-del': el => { const d = lvDraft(child(), true); if (d.rows.length > 1) d.rows.splice(+el.dataset.i, 1); },
+  'lv-save': async () => {
+    const c = child(), key = lvKey(c), d = lvDraft(c), costs = d.rows.map(lvParse), gold = lvParse(d.gold);
+    lvMsg = null;
+    // rien de modifié (aucun brouillon, ou identique au réglage effectif): sans effet, le défaut ne devient pas un réglage propre
+    const costsChanged = !!lvDrafts[key] && JSON.stringify(costs) !== JSON.stringify(levelCosts(c));
+    const goldChanged = !!lvDrafts[key] && gold !== Levels.goldFor(c);
+    if (!costsChanged && !goldChanged) { delete lvDrafts[key]; lvErr = null; return; }
+    const list = costsChanged ? Levels.validate(costs) : [], goldBad = goldChanged && !Levels.validGold(gold);
+    if (list.length || goldBad) {
+      const texts = list.map(e => (e.code === 'list' ? t('ui.levels.errList') : t('ui.levels.errValue', { row: lvRowText(e.index) })));
+      lvErr = { key, list, gold: goldBad, texts: goldBad ? [t('ui.levels.errGold'), ...texts] : texts };
+      return;
+    }
+    try {
+      const res = await api('setLevelCosts', { childId: c.id, familyId: state.id, ...(costsChanged && { costs }), ...(goldChanged && { levelGold: gold }) });
+      if (res.levelCosts) c.levelCosts = res.levelCosts; else delete c.levelCosts;
+      if (res.levelGold != null) c.levelGold = res.levelGold; else delete c.levelGold;
+      delete lvDrafts[key]; lvErr = null; lvMsg = { key, text: t('ui.levels.saved') };
+    } catch (e) { lvErr = { key, list: [], texts: [t('ui.levels.saveFailed', { error: e })] }; }
+  },
+  'lv-reset': async () => {
+    const c = child(), key = lvKey(c);
+    lvMsg = null;
+    try {
+      await api('setLevelCosts', { childId: c.id, costs: null, levelGold: null, familyId: state.id });
+      delete c.levelCosts; delete c.levelGold;
+      delete lvDrafts[key]; lvErr = null; lvMsg = { key, text: t('ui.levels.resetDone') };
+    } catch (e) { lvErr = { key, list: [], texts: [t('ui.levels.saveFailed', { error: e })] }; }
+  },
   'add-scale-row': () => { scaleDraft = [...readScale(), { labels: [], value: '' }]; },
   'del-scale-row': el => { scaleDraft = readScale(); scaleDraft.splice(+el.dataset.i, 1); },
   'ap-mode': el => changeAppearance(el.closest('[data-ap]').dataset.ap, { mode: el.dataset.v }),
@@ -3223,7 +3363,7 @@ const ACTIONS = {
     }
   },
 };
-const SERVER_ACTIONS = new Set(['ap-mode', 'ap-accent', 'ap-toggle', 'ap-child', 'ap-paris', 'ap-locate', 'login', 'signup', 'unlockParent', 'auth-toggle', 'logout', 'switch-family', 'add-family', 'delete-family', 'invite-adult', 'remove-adult', 'set-auth', 'unlock-child', 'unlock-child-direct', 'submit-pin', 'cancel-pin', 'show-reset-password', 'reset-password-step1', 'reset-password-step2', 'set-stats-select-child', 'set-stats-period', 'toggle-task', 'remind-task', 'enable-push', 'install-app', 'approve-task', 'reject-task', 'approve', 'refuse', 'change-password', 'settings-open', 'settings-back']);
+const SERVER_ACTIONS = new Set(['ap-mode', 'ap-accent', 'ap-toggle', 'ap-child', 'ap-paris', 'ap-locate', 'login', 'signup', 'unlockParent', 'auth-toggle', 'logout', 'switch-family', 'add-family', 'delete-family', 'invite-adult', 'remove-adult', 'set-auth', 'unlock-child', 'unlock-child-direct', 'submit-pin', 'cancel-pin', 'show-reset-password', 'reset-password-step1', 'reset-password-step2', 'set-stats-select-child', 'set-stats-period', 'toggle-task', 'remind-task', 'enable-push', 'install-app', 'approve-task', 'reject-task', 'approve', 'refuse', 'change-password', 'settings-open', 'settings-back', 'lv-apply', 'lv-add', 'lv-del', 'lv-save', 'lv-reset']);
 
 function celebrate(text) {
   const stars = ['⭐', '🎉', '✨', '💫', '🌟'];
@@ -3273,7 +3413,7 @@ document.body.addEventListener('click', async e => {
   if (!state) return;
   normalizeFamilyData(state);
   const c0 = state.children[state.activeChild];
-  const lvl0 = c0 ? level(c0.xp) : 1;
+  const lvl0 = c0 ? level(c0) : 1;
   const bonus0 = c0 ? c0.dailyBonusDay : null;
   await Promise.resolve(fn(el));
   state.activeChild = Math.max(0, Math.min(state.activeChild, state.children.length - 1));
@@ -3282,7 +3422,7 @@ document.body.addEventListener('click', async e => {
   if (state.role === 'enfant' && c) {
     const bonus = dailyBonusOf(c);
     if (c.dailyBonusDay === state.day && bonus0 !== state.day) celebrate(esc(t('ui.celebrate.mission', { xp: bonus.xp })));
-    else if (level(c.xp) > lvl0) celebrate(esc(t('ui.celebrate.level', { level: level(c.xp) })));
+    else if (level(c) > lvl0) celebrate(esc(t('ui.celebrate.level', { level: level(c) })));
   }
   await save(); render();
 });
@@ -3401,6 +3541,19 @@ document.body.addEventListener('click', e => {
     paintQuestGroups(); input.focus();
   }
 });
+// Réglages > Niveaux: la saisie alimente le brouillon de l'enfant (conservé au re-rendu) et l'aperçu des totaux
+document.body.addEventListener('input', e => {
+  const box = e.target.closest?.('.lv'), c = box && state?.children.find(x => lvKey(x) === box.dataset.lvKey);
+  if (!c) return;
+  const d = lvDraft(c, true);
+  if (e.target.id === 'lv-start') d.start = e.target.value;
+  else if (e.target.id === 'lv-step') d.step = e.target.value;
+  else if (e.target.id === 'lv-gold') d.gold = e.target.value;
+  else if (e.target.matches('.lv-cost')) {
+    d.rows[+e.target.dataset.i] = e.target.value;
+    lvTotals(d.rows).forEach((n, i) => { const el = box.querySelectorAll('.lv-cum')[i]; if (el) el.textContent = lvTotalText(n); });
+  }
+});
 document.body.addEventListener('input', e => {
   if (e.target.id !== 'quest-search') return;
   questQuery = e.target.value;
@@ -3452,7 +3605,7 @@ document.body.addEventListener('keydown', e => {
 /* self-check (fonctions pures) */
 console.assert(gradeReward('16').xp === 50 && gradeReward('13,5').gold === 5 && gradeReward('8').gold === 0, 'gradeReward barème');
 console.assert(gradeReward('25') === null && gradeReward('abc') === null, 'gradeReward validation');
-console.assert(level(0) === 1 && level(99) === 1 && level(230) === 3, 'level');
+console.assert(level({ xp: 0 }) === 1 && level({ xp: 99 }) === 1 && level({ xp: 230 }) === 3 && level({ xp: 230, levelCosts: [50] }) === 5, 'level');
 console.assert(nextReward(128, [{ cost: 50 }, { cost: 80 }, { cost: 150 }]).cost === 150, 'nextReward');
 console.assert(esc('<b>&"') === '&lt;b&gt;&amp;&quot;', 'esc');
 console.assert((() => { const saved = state; const c = { tasks: [{ daily: true, done: true, completedAt: 1 }, { daily: true, done: true, completedAt: 1 }], xp: 0, gold: 0 }; state = { children: [c], activeChild: 0, day: 'D', dailyBonus: { xp: 30, gold: 15 } }; maybeAwardDailyBonus(); const first = c.dailyBonusDay === 'D' && c.xp === 30 && c.gold === 15; maybeAwardDailyBonus(); const once = c.xp === 30; state = saved; return first && once; })(), 'bonus mission une fois par jour');
@@ -3691,7 +3844,7 @@ async function boot() {
         unlocked.add(me.name);
       } else if (families.length) {
         // Restored session = the parent's: land on the (locked) parent space, not a child's PIN screen
-        setActiveFamily(0); state.role = 'parent';
+        setActiveFamily(rememberedFamily()); state.role = 'parent';
       }
       if (localStorage.getItem('statsChildIndex')) {
         statsChildIndex = +localStorage.getItem('statsChildIndex');
@@ -3848,9 +4001,11 @@ registerServiceWorker();
 // Autorefresh: une synchronisation (envoi des changements puis récupération) toutes les 10 s
 // Saisie en cours dans un formulaire: render() effacerait les champs non focalisés
 function editingForm() {
-  const formEl = e => e && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.tagName) && document.getElementById('main')?.contains(e);
-  return formEl(document.activeElement) ||
-    [...document.querySelectorAll('#main input:not([type=checkbox]):not([type=radio]), #main textarea')].some(e => e.value !== '' && e.value !== e.defaultValue);
+  const a = document.activeElement;
+  return !!(a?.matches(TEXT_FIELD) && document.getElementById('main')?.contains(a)) ||
+    [...document.querySelectorAll('#main input, #main textarea')].some(e => e.matches(TEXT_FIELD) && e.value !== '' && e.value !== e.defaultValue) ||
+    // cases à cocher d'un formulaire en cours (jours d'un rappel, enfants d'un événement ou d'une récompense)
+    [...document.querySelectorAll('#main input[type=checkbox][name]')].some(e => e.checked !== e.defaultChecked);
 }
 // rendu différé par un changement de langue pendant une saisie: fait dès que la saisie se termine
 document.addEventListener('focusout', () => setTimeout(() => { if (langRenderPending && !editingForm()) render(); }));
@@ -3892,8 +4047,10 @@ setInterval(async () => {
         if (!me.language || serverRes.me.language) me.language = serverRes.me.language;
         if (syncLanguage()) { if (editingForm()) langRenderPending = true; else render(); }
       }
-      if (serverRes.families && serverRes.families[0]) {
-        const serverFamily = serverRes.families[0];
+      // autres familles du compte: copies locales rafraîchies (une bascule n'affiche pas une copie périmée)
+      for (const f of serverRes.families || []) if (state && f.id !== state.id) { normalizeFamilyData(f); replaceFamily(f); }
+      const serverFamily = state && (serverRes.families || []).find(f => f.id === state.id);   // famille ACTIVE, pas la première
+      if (serverFamily) {
         // Merge: keep local role/profile but merge data intelligently
         // IMPORTANT: ALWAYS merge children intelligently, even if updatedAt is same
         // This ensures multi-device sync works: if Device A validated a task, Device B MUST see it
@@ -3914,7 +4071,9 @@ setInterval(async () => {
           }
 
           // Update all data fields
+          const kid = state.role === 'enfant' && child(), lvBefore = kid && level(kid);
           state.children = serverFamily.children || state.children;
+          state.levelDefault = serverFamily.levelDefault;
           state.rewards = serverFamily.rewards || state.rewards;
           state.requests = serverFamily.requests || state.requests;
           state.gradeRequests = serverFamily.gradeRequests || state.gradeRequests;
@@ -3927,6 +4086,8 @@ setInterval(async () => {
           if (!scaleDirty) state.gradeScale = serverFamily.gradeScale || state.gradeScale;
           state.updatedAt = serverFamily.updatedAt;
           normalizeFamilyData(state);
+          const kidNow = kid && state.children.find(c => c.id === kid.id);   // niveau monté (quête validée, tableau moins cher)
+          if (kidNow && level(kidNow) > lvBefore) celebrate(esc(t('ui.celebrate.level', { level: level(kidNow) })));
           syncAppearance();   // apparence changée sur un autre appareil (même si le rendu est différé)
           syncLanguage();
           lastSyncedSig = stateSig();

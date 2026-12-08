@@ -174,3 +174,11 @@ npm run test:e2e
 ## License
 
 MIT
+
+## Langues
+
+L'application est disponible en français, anglais, espagnol, arabe (droite à gauche), allemand, italien et portugais.
+Par défaut, elle suit la langue du système (option « Automatique »); un choix explicite dans « Apparence et langue » l'emporte.
+Une langue = un fichier `public/locales/<code>.js` + une entrée dans `I18n.LOCALES` (`public/i18n.js`), avec parité stricte des clés avec `fr.js` (testée).
+
+Les traductions es, ar, de, it et pt ont été rédigées par un modèle d'IA et **doivent être relues par un locuteur de chaque langue**. Les points à vérifier en priorité sont listés dans `.superpowers/sdd/lvl-task-{4,5,6}-report.md` (non versionnés): choix de vocabulaire (quête, sanction, appréciation…), libellés des barèmes par défaut et accords.

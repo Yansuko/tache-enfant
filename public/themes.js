@@ -11,29 +11,29 @@
   // L = .97 .93 .87 .78 .67 .54 .45 .37 .29 (famille sombre: même échelle inversée, 100 = la plus sombre),
   // teinte et chroma de la couleur de base, chroma réduite pour rester dans le gamut sRGB. Valeurs figées.
   const ACCENTS = [
-    { id: 'terracotta', names: { fr: 'Terracotta', en: 'Terracotta' },
+    { id: 'terracotta', names: { fr: 'Terracotta', en: 'Terracotta', es: 'Terracota', de: 'Terrakotta', it: 'Terracotta', pt: 'Terracota', ar: 'تيراكوتا' },
       light: R(['#fef2ee', '#fce1d8', '#fac7b5', '#eea286', '#cb7f63', '#9e5940', '#7d432d', '#5d3323', '#3e241a']),
       dark: R(['#402217', '#61301e', '#833f26', '#a55538', '#d37a5a', '#f69d7e', '#ffc5b1', '#ffe0d6', '#fff2ed']) },
-    { id: 'ocean', names: { fr: 'Océan', en: 'Ocean' },
+    { id: 'ocean', names: { fr: 'Océan', en: 'Ocean', es: 'Océano', de: 'Ozean', it: 'Oceano', pt: 'Oceano', ar: 'محيط' },
       light: R(['#eff6ff', '#dae9ff', '#b9d7ff', '#87baff', '#4895fb', '#236dca', '#1153a2', '#123f78', '#112b4e']),
       dark: R(['#152d45', '#1a416a', '#1f578f', '#3171b3', '#5599e2', '#7fbcff', '#b5d8ff', '#d8eaff', '#eef6ff']) },
-    { id: 'foret', names: { fr: 'Forêt', en: 'Forest' },
+    { id: 'foret', names: { fr: 'Forêt', en: 'Forest', es: 'Bosque', de: 'Wald', it: 'Foresta', pt: 'Floresta', ar: 'غابة' },
       light: R(['#ecf9f0', '#d3f1dc', '#a9e5be', '#6cd094', '#41ad71', '#12844d', '#006739', '#094d2b', '#0f331f']),
       dark: R(['#143320', '#174b2d', '#19653b', '#2b814f', '#51ab73', '#78cd96', '#afe3bf', '#d6f0dd', '#eef8f0']) },
-    { id: 'violet', names: { fr: 'Violet', en: 'Purple' },
+    { id: 'violet', names: { fr: 'Violet', en: 'Purple', es: 'Violeta', de: 'Lila', it: 'Viola', pt: 'Violeta', ar: 'بنفسجي' },
       light: R(['#f5f3ff', '#e8e4ff', '#d4cdff', '#b9a9ff', '#9a79ff', '#764dd6', '#5b37ad', '#442b7f', '#2d2053']),
       dark: R(['#302347', '#47326c', '#5f4192', '#7a58b7', '#a27de6', '#c2a5ff', '#dacaff', '#ebe3ff', '#f6f3ff']) },
-    { id: 'rose', names: { fr: 'Rose', en: 'Pink' },
+    { id: 'rose', names: { fr: 'Rose', en: 'Pink', es: 'Rosa', de: 'Rosa', it: 'Rosa', pt: 'Rosa', ar: 'وردي' },
       light: R(['#fff1f5', '#ffdee7', '#ffc0d3', '#ff8fb5', '#ea5a93', '#b9336d', '#942053', '#6e1c3e', '#48172a']),
       dark: R(['#3f202c', '#5f2c42', '#803a58', '#a24f72', '#d07399', '#f397bb', '#fdc0d6', '#fedee9', '#fff1f5']) },
-    { id: 'soleil', names: { fr: 'Soleil', en: 'Sun' },
+    { id: 'soleil', names: { fr: 'Soleil', en: 'Sun', es: 'Sol', de: 'Sonne', it: 'Sole', pt: 'Sol', ar: 'شمس' },
       light: R(['#fef3e7', '#fde3c5', '#fcca8d', '#f2a534', '#cb8400', '#986100', '#764b00', '#593700', '#3e2500']),
       dark: R(['#372904', '#513c00', '#6b5100', '#8a6900', '#b88f14', '#dbb14c', '#ebd197', '#f4e7c9', '#faf5e8']) },
   ];
 
   // accentStep: palier de l'accent utilisé comme --color-accent (fond du bouton primaire, texte --color-on-accent).
   const THEMES = [
-    { id: 'clair', names: { fr: 'Clair', en: 'Light' }, family: 'light', accentStep: 600, themeColor: '#f3d6c6',
+    { id: 'clair', names: { fr: 'Clair', en: 'Light', es: 'Claro', de: 'Hell', it: 'Chiaro', pt: 'Claro', ar: 'فاتح' }, family: 'light', accentStep: 600, themeColor: '#f3d6c6',
       background: { gradient: 'linear-gradient(160deg, #fbe9df, #f3d6c6 55%, #e9c9d6)',
         blobs: ['rgba(240,163,127,.55)', 'rgba(201,166,232,.45)'] },
       tokens: {
@@ -48,7 +48,7 @@
         '--shadow-sm': '0 1px 2px rgba(120,70,50,.12)', '--shadow-md': '0 3px 10px rgba(120,70,50,.14)',
         '--shadow-lg': '0 12px 32px rgba(120,70,50,.2)',
       } },
-    { id: 'bleu-nuit', names: { fr: 'Bleu nuit', en: 'Midnight blue' }, family: 'dark', accentStep: 500, themeColor: '#1a1f45',
+    { id: 'bleu-nuit', names: { fr: 'Bleu nuit', en: 'Midnight blue', es: 'Azul noche', de: 'Nachtblau', it: 'Blu notte', pt: 'Azul noite', ar: 'أزرق ليلي' }, family: 'dark', accentStep: 500, themeColor: '#1a1f45',
       background: { gradient: 'linear-gradient(160deg, #0f1530, #1a1f45 55%, #2a1f45)',
         blobs: ['rgba(58,79,208,.45)', 'rgba(155,79,208,.35)'] },
       tokens: {

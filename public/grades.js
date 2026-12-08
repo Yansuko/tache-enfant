@@ -10,11 +10,32 @@
     { labels: ['a', 'excellent'], value: 18 },
     { labels: ['b', 'good'], value: 15 },
     { labels: ['c', 'fair'], value: 12 },
+  ], es: [
+    { labels: ['mb', 'muy bien'], value: 18 },
+    { labels: ['b', 'bien'], value: 15 },
+    { labels: ['s', 'suficiente'], value: 12 },
+  ], de: [
+    { labels: ['sg', 'sehr gut'], value: 18 },
+    { labels: ['g', 'gut'], value: 15 },
+    { labels: ['b', 'befriedigend'], value: 12 },
+  ], it: [
+    { labels: ['ot', 'ottimo'], value: 18 },
+    { labels: ['b', 'buono'], value: 15 },
+    { labels: ['s', 'sufficiente'], value: 12 },
+  ], pt: [
+    { labels: ['mb', 'muito bom'], value: 18 },
+    { labels: ['b', 'bom'], value: 15 },
+    { labels: ['s', 'suficiente'], value: 12 },
+  ], ar: [
+    { labels: ['ممتاز'], value: 18 },
+    { labels: ['جيد جدًا'], value: 15 },
+    { labels: ['جيد'], value: 12 },
   ] };
   const defaultScale = lang => SCALES[String(lang || '').toLowerCase().split('-')[0]] || DEFAULT_SCALE;
   // minuscules, sans accents ni points, espaces compactés, lettres isolées recollées:
   // « T. B. » → « tb », « Très  Bien » → « tres bien »
-  const normLabel = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+  // (arabe: voyelles brèves et tatwil ignorés, « جيد جدًا » = « جيد جدا »)
+  const normLabel = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ\u064B-\u065F\u0670\u0640]/g, '').toLowerCase()
     .replace(/\./g, '').replace(/\s+/g, ' ').trim()
     .replace(/(?<=(?:^| )\p{L}) (?=\p{L}(?: |$))/gu, '');
   const MAX_LEN = 30;   // = longueur max d'un libellé du tableau

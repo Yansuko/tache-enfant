@@ -13,7 +13,7 @@ export const pendingTasks = (child, now = Date.now()) => globalThis.Rollover.rol
   parisClock(now).day, now).filter(t => t && !t.done);
 
 export function reminderPayload(childName, tasks, lang = 'fr') {
-  const body = tasks.length === 1 ? tasks[0].name : I18n.t('push.reminder.many', { n: tasks.length, list: tasks.map(t => t.name).join(', ') }, lang);
+  const body = tasks.length === 1 ? tasks[0].name : I18n.t('push.reminder.many', { n: tasks.length, list: tasks.map(t => t.name).join(I18n.sep(lang)) }, lang);
   return { title: I18n.t('push.reminder.title', null, lang), body, icon: '🔔', badge: '/icon-96.svg', tag: 'reminder', data: { url: '/' } };
 }
 
