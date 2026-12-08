@@ -276,3 +276,28 @@ test('RTL: flèche des lignes retournée, ligne en miroir, sans débordement', a
   expect(del.x).toBeLessThan(field.x);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test('revue (a)/(b): « Enregistrer » sans modification n\'enregistre pas le défaut comme tableau propre; aide sur le bonus de 50 🪙', async ({ page, request }) => {
+  const f = await newFamily(request);
+  const calls = [];
+  page.on('request', r => { if (r.url().endsWith('/api') && r.postDataJSON()?.action === 'setLevelCosts') calls.push(r.postDataJSON()); });
+  await parentLogin(page, f);
+  await settings(page, 'Niveaux');
+  await pickChild(page, 'Emma');
+  await settle(page);
+  await expect(page.locator('#main')).toContainText('Chaque niveau gagné rapporte 50 🪙.');
+  await saveBtn(page).click();                                              // rien de modifié
+  await settle(page);
+  expect(calls).toEqual([]);
+  expect(await levelsOf(request, f, 'Emma')).toBeUndefined();
+  await expect(page.locator('#lv-status')).toContainText('100 XP par niveau');
+  await cost(page, 0).fill('100');                                          // saisie identique à la valeur effective
+  await saveBtn(page).click();
+  await settle(page);
+  expect(calls).toEqual([]);
+  expect(await levelsOf(request, f, 'Emma')).toBeUndefined();
+  await cost(page, 0).fill('80');                                           // vrai changement: enregistré
+  await saveBtn(page).click();
+  await settle(page);
+  expect(await levelsOf(request, f, 'Emma')).toEqual([80]);
+});

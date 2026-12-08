@@ -524,6 +524,7 @@ I18n.register('fr', {
   "ui.levels.sourceDefault": "{name} suit le réglage par défaut: 100 XP par niveau.",
   "ui.levels.current": "Actuellement niveau {level} avec {xp} XP.",
   "ui.levels.help": "Le niveau est recalculé à partir de l'XP totale, qui n'est jamais perdue. Un tableau plus cher peut faire redescendre d'un niveau et reverrouiller des articles de la boutique.",
+  "ui.levels.bonus": "Chaque niveau gagné rapporte 50 🪙.",
   "ui.levels.genTitle": "Départ + augmentation",
   "ui.levels.genHelp": "Remplit le tableau ci-dessous: le premier niveau coûte le départ, chaque niveau suivant l'augmentation de plus. Rien n'est enregistré avant « Enregistrer les niveaux ».",
   "ui.levels.start": "Départ (XP)",

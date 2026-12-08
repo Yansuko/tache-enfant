@@ -111,7 +111,7 @@ beforeEach(async () => {
   vc.on('jsdomError', e => errors.push(String(e.stack || e)));
   dom = new JSDOM(HTML, {
     url: 'http://localhost/', runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: vc,
-    beforeParse(win) { win.fetch = fetchMock; win.Chart = function () {}; win.Grades = globalThis.Grades; win.I18n = globalThis.I18n; win.Ux = globalThis.Ux; win.Levels = globalThis.Levels; win.localStorage.setItem('dk-lang', 'fr'); },
+    beforeParse(win) { win.fetch = fetchMock; win.Chart = function () {}; win.Grades = globalThis.Grades; win.I18n = globalThis.I18n; win.Ux = globalThis.Ux; win.Levels = globalThis.Levels; win.localStorage.setItem('dk-lang', 'fr'); Object.defineProperty(win.navigator, 'languages', { get: () => ['fr-FR'] }); },   // profil auto: langue du système (revue I3)
   });
   w = dom.window;
   await flush();

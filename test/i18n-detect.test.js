@@ -12,7 +12,7 @@ vi.mock('web-push', () => ({
 }));
 
 import { getApp, api, newParent } from './helpers.js';
-import { setEmailSender } from '../src/core.mjs';   // charge aussi public/i18n.js et les 7 dictionnaires
+import { setEmailSender, handleApi } from '../src/core.mjs';   // charge aussi public/i18n.js et les 7 dictionnaires
 
 const I = globalThis.I18n;
 const emails = [];
@@ -129,7 +129,9 @@ describe('serveur: profils « auto » et langue détectée', () => {
     expect((await meOf(P.token)).me.language).toBe('auto');
     await apiH({ 'X-Lang-System': 'es-MX' }, 'me', {}, P.token);
     expect((await meOf(P.token)).me.detectedLanguage).toBe('es');
-    await apiH({ 'X-Lang': 'pt-BR' }, 'me', {}, P.token);              // sans X-Lang-System: X-Lang
+    await apiH({ 'X-Lang': 'pt-BR' }, 'me', {}, P.token);              // X-Lang seul (synchro): rien n'est noté (revue I1)
+    expect((await meOf(P.token)).me.detectedLanguage).toBe('es');
+    await apiH({ 'X-Lang': 'pt-BR' }, 'login', { email: P.email, password: P.password });   // connexion: X-Lang à défaut
     expect((await meOf(P.token)).me.detectedLanguage).toBe('pt');
     await apiH({ 'X-Lang-System': 'ja' }, 'me', {}, P.token);         // non gérée: inchangée
     expect((await meOf(P.token)).me.detectedLanguage).toBe('pt');
@@ -200,5 +202,62 @@ describe('serveur: profils « auto » et langue détectée', () => {
     const me = (await meOf(P.token)).me;
     expect(me.language).toBe('fr');
     expect(me.detectedLanguage).toBeUndefined();
+  });
+});
+
+// Revue finale I1: la langue détectée n'est notée qu'à la connexion (ou quand le client signale un changement par
+// X-Lang-System), jamais à chaque requête de synchro: aucune réécriture de la famille ni du compte en boucle.
+describe('detectedLanguage: écritures limitées (revue I1)', () => {
+  const mem = () => {
+    const m = new Map(), sets = [];
+    return {
+      sets, m,
+      get: async k => (m.has(k) ? structuredClone(m.get(k)) : null),
+      set: async (k, v) => { sets.push(k); m.set(k, structuredClone(v)); },
+      del: async k => { m.delete(k); },
+      list: async () => [...m.keys()],
+    };
+  };
+  const call = (store, action, body = {}, token, headers = {}) =>
+    handleApi({ action, token, body, lang: headers['X-Lang'], system: headers['X-Lang-System'] }, store);
+
+  it('deux appareils de langues différentes (même enfant auto) et synchros répétées: aucune écriture de famille ni de compte', async () => {
+    const store = mem();
+    const su = await call(store, 'signup', { email: 'i1@x.com', password: 'test123', name: 'P', familyName: 'FamIone' }, null, { 'X-Lang': 'fr' });
+    expect(su.status).toBe(200);
+    const fam = structuredClone(su.body.families[0]);
+    fam.children = [{ id: 'c-a', name: 'Ana', xp: 0, gold: 0, pin: '1234', tasks: [], grades: [], sanctions: [] }];
+    expect((await call(store, 'saveFamily', { family: fam }, su.body.token)).status).toBe(200);
+    const unlock = h => call(store, 'unlockChildDirect', { familyName: 'FamIone', childName: 'Ana', pin: '1234' }, null, h);
+    const A = (await unlock({ 'X-Lang-System': 'es' })).body.token, B = (await unlock({ 'X-Lang-System': 'de' })).body.token;
+    const P = su.body.token;
+    store.sets.length = 0;
+    for (let i = 0; i < 5; i++) {   // synchros: X-Lang (langue affichée) seulement, comme le client hors changement
+      await call(store, 'me', {}, A, { 'X-Lang': 'es' });
+      await call(store, 'me', {}, B, { 'X-Lang': 'de' });
+      await call(store, 'me', {}, P, { 'X-Lang': 'it' });
+    }
+    expect(store.sets.filter(k => k.startsWith('family:') || k.startsWith('account:'))).toEqual([]);
+  });
+
+  it('saveFamily concurrent jamais écrasé par la notation de la langue; langue notée à la connexion et sur signal', async () => {
+    const store = mem();
+    const su = await call(store, 'signup', { email: 'i1b@x.com', password: 'test123', name: 'P', familyName: 'FamItwo' }, null, { 'X-Lang-System': 'en' });
+    const P = su.body.token;
+    const fam = structuredClone(su.body.families[0]);
+    fam.children = [{ id: 'c-b', name: 'Bo', xp: 0, gold: 0, pin: '1234', tasks: [], grades: [], sanctions: [] }];
+    await call(store, 'saveFamily', { family: fam }, P);
+    const K = (await call(store, 'unlockChildDirect', { familyName: 'FamItwo', childName: 'Bo', pin: '1234' }, null, { 'X-Lang-System': 'pt' })).body.token;
+    const kid = () => store.m.get('family:' + fam.id).children[0];
+    expect(kid().detectedLanguage).toBe('pt');
+    // le client signale un changement de langue du système pendant qu'un parent enregistre la famille
+    const f2 = structuredClone((await call(store, 'me', {}, P)).body.families[0]);
+    f2.children[0].gold = 42;
+    await Promise.all([call(store, 'me', {}, K, { 'X-Lang-System': 'ar' }), call(store, 'saveFamily', { family: f2 }, P)]);
+    expect(kid().gold).toBe(42);                                       // l'enregistrement du parent n'est pas perdu
+    await call(store, 'me', {}, K, { 'X-Lang-System': 'ar' });
+    expect(kid().detectedLanguage).toBe('ar');
+    expect(kid().gold).toBe(42);
+    expect(store.m.get('account:i1b@x.com').detectedLanguage).toBe('en');
   });
 });

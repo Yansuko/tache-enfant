@@ -1803,8 +1803,10 @@ async function recipientLang(store, familyId, email) {
   }
   return profileLang(await store.get('account:' + email));
 }
-// Langue du système de l'appareil (X-Lang-System, sinon X-Lang) notée sur le profil connecté s'il est en auto.
-// Seul le profil du jeton est touché: jamais un autre profil affiché sur un appareil partagé.
+// Langue du système de l'appareil notée sur le profil connecté s'il est en auto, seulement à la connexion ou quand le
+// client la signale (X-Lang-System: une fois par session puis à chaque changement), jamais à chaque synchro.
+// Seul le profil du jeton est touché (jamais un autre profil affiché sur un appareil partagé), seul detectedLanguage
+// change, sur le document relu juste avant l'écriture, et rien n'est écrit si la valeur est déjà la bonne.
 async function noteDetected(store, email, system) {
   const code = matchLang(system);
   if (!code || !email) return;
@@ -1815,9 +1817,8 @@ async function noteDetected(store, email, system) {
     return;
   }
   const fam = await store.get('family:' + kid.familyId);
-  if (!fam) return;
-  normalizeFamilyData(fam);
-  const c = fam.children.find(x => x?.name === kid.name);
+  const children = Array.isArray(fam?.children) ? fam.children : Object.values(fam?.children || {});   // sans normaliser
+  const c = children.find(x => x?.name === kid.name);
   if (!c || !isAuto(c.language) || c.detectedLanguage === code) return;
   c.detectedLanguage = code;
   await store.set('family:' + kid.familyId, fam);
@@ -2134,11 +2135,11 @@ async function getSanctionStats(store, email, b) {
 // point d'entrée: les erreurs (clés api.*) sont traduites ici, dans la langue de la requête (X-Lang, repli fr).
 export async function handleApi({ action, token, body = {}, lang, system }, store) {
   const L = langOf(lang);
-  const r = await route({ action, token, body, lang: L, system: system || lang }, store);   // system: X-Lang-System, sinon X-Lang tel quel
+  const r = await route({ action, token, body, lang: L, asked: lang, system }, store);   // asked: X-Lang tel quel
   if (r?.tr) { r.body.error = I18n.t(r.body.code, r.tr, L); delete r.tr; }
   return r;
 }
-async function route({ action, token, body, lang, system }, store) {
+async function route({ action, token, body, lang, asked, system }, store) {
   await ensureSeed(store);   // démo partagée créée au premier appel, quel qu'il soit: toujours en français (déterministe)
   const secret = await getSecret(store);
   let email = null;
@@ -2151,10 +2152,10 @@ async function route({ action, token, body, lang, system }, store) {
       return err(401, 'api.unauthenticated');
     }
   }
-  const note = (who) => noteDetected(store, who, system).catch(e => console.error('[LANG] detectedLanguage:', e.message));
-  if (email) await note(email);
-  // connexion réussie: profil du jeton émis
-  const noted = async r => { if (r?.status === 200 && r.body?.token) await note(verifyToken(r.body.token, secret)); return r; };
+  const note = (who, code) => noteDetected(store, who, code).catch(e => console.error('[LANG] detectedLanguage:', e.message));
+  if (email && system) await note(email, system);   // signalée par le client (rare), pas à chaque synchro
+  // connexion réussie: profil du jeton émis (langue du système, sinon celle de l'interface)
+  const noted = async r => { if (r?.status === 200 && r.body?.token) await note(verifyToken(r.body.token, secret), system || asked); return r; };
   switch (action) {
     case 'signup': return noted(await signup(store, secret, body, lang));
     case 'login': return noted(await login(store, secret, body));

@@ -525,6 +525,7 @@ I18n.register('de', {
   "ui.levels.sourceDefault": "{name} folgt dem Standard: 100 XP pro Level.",
   "ui.levels.current": "Aktuell Level {level} mit {xp} XP.",
   "ui.levels.help": "Das Level wird aus den gesamten XP neu berechnet, die nie verloren gehen. Eine teurere Tabelle kann ein Level kosten und Shop-Belohnungen wieder sperren.",
+  "ui.levels.bonus": "Jedes neue Level bringt 50 🪙.",
   "ui.levels.genTitle": "Start + Steigerung",
   "ui.levels.genHelp": "Füllt die Tabelle unten: Das erste Level kostet den Startwert, jedes weitere kostet die Steigerung mehr. Gespeichert wird erst mit „Level speichern“.",
   "ui.levels.start": "Start (XP)",

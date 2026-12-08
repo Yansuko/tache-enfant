@@ -183,6 +183,8 @@ test('ar-test: nouveaux écrans (sections de Quêtes, groupes repliables, recher
     await settle(page);
   }
   // enfant: mêmes groupes (« Terminées » dépliée jusqu'à 3), quête cochée, rien ne déborde
+  // revue I3: un profil auto suit la langue du système (plus celle de l'appareil): Emma reçoit ar-test explicitement
+  expect((await api(request, 'setLanguage', { language: 'ar-test', childId: f.family.children[0].id }, f.token)).status).toBe(200);
   const K = await open(browser);
   await childLogin(K.page, f);
   expect(await K.page.evaluate(() => document.documentElement.dir)).toBe('rtl');
@@ -221,6 +223,7 @@ test('ar-test: chevron des rubriques de Réglages miroité une seule fois (Unico
 
 test('ar-test: swipe dans le sens de lecture (geste vers la gauche = enfant précédent) et animation inversée', async ({ browser, request }) => {
   const f = await newFamily(request);
+  expect((await api(request, 'setLanguage', { language: 'ar-test' }, f.token)).status).toBe(200);   // revue I3: profil auto = système
   const { ctx, page, errors } = await open(browser);
   await login(page, f);
   await tab(page, 'المهام');

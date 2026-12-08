@@ -337,6 +337,7 @@ let xs = { tab: 'grades', start: '', end: '', family: false, data: null, err: ''
 // ── langue: dk-lang (choix enregistré; 'auto' = suivre le système), sinon langue du système; I18n absent (jsdom): clés ──
 const LANG_KEY = 'dk-lang';
 const systemLanguage = () => I18n.detect(navigator.languages?.length ? navigator.languages : [navigator.language]);
+let sentSystemLang = null;   // langue du système déjà transmise au serveur (X-Lang-System) pendant cette session
 const t = (key, params) => globalThis.I18n ? I18n.t(key, params) : key;
 // Applique une langue sans rechargement: <html lang/dir>, titre, textes statiques du cadre, puis re-rendu.
 // le service worker affiche ses propres textes (notification sans contenu, bouton « Ouvrir ») dans cette langue
@@ -594,15 +595,20 @@ async function api(action, body = {}) {
 
   console.log(`[API-${action}] Token: window=${hasWindowToken}, local=${hasLocalToken}, header=${!!authHeader.Authorization}`);
 
+  // langue du système: à la connexion, puis une fois par session et à chaque changement (le serveur la note sans
+  // réécrire le profil à chaque synchro)
+  const sys = window.I18n ? systemLanguage() : '';
+  const sendSys = sys && (sys !== sentSystemLang || !authHeader.Authorization || ['login', 'signup', 'unlockChildDirect'].includes(action));
   const res = await fetch('/api', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Lang': window.I18n ? I18n.getLocale() : 'fr', ...(window.I18n ? { 'X-Lang-System': systemLanguage() } : {}), ...authHeader },
+    headers: { 'Content-Type': 'application/json', 'X-Lang': window.I18n ? I18n.getLocale() : 'fr', ...(sendSys ? { 'X-Lang-System': sys } : {}), ...authHeader },
     body: JSON.stringify({ action, ...body }),
   });
   let json = {};
   try { json = await res.json(); } catch {}
   if (action === 'saveFamily') console.log(`[API] Response status: ${res.status}, ok: ${res.ok}`);
   if (!res.ok) throw (json.error || t('ui.common.httpError', { status: res.status }));
+  if (sendSys && authHeader.Authorization) sentSystemLang = sys;
   stampBases(json);
   return json;
 }
@@ -1693,23 +1699,14 @@ async function changeAppearance(cid, patch) {
 }
 // ── Langue du profil: même principe que l'apparence (setLanguage, le profil actif fait foi, recopié dans dk-lang).
 // language 'auto' (ou absente) = langue du système (navigator.languages), suivie en direct; sinon choix explicite.
-// Le serveur note la langue du système (en-tête X-Lang-System) pour les push et e-mails des profils en auto.
-// Langue propre à l'appareil (celle d'avant toute connexion) mise de côté sous DEVICE_LANG_KEY: un profil en auto (comme
-// l'apparence) ou avec une langue inconnue ici retrouve celle de l'appareil (sinon le système), jamais celle du profil précédent.
-const DEVICE_LANG_KEY = 'dk-lang-device';
+// Le serveur note la langue du système (en-tête X-Lang-System) pour les push et e-mails des profils en auto: l'interface
+// d'un profil en auto (ou avec une langue inconnue ici) affiche donc exactement celle-là, jamais celle du profil précédent.
 const isAutoLang = l => l == null || l === 'auto';
-const deviceLanguage = () => {
-  let own = null;
-  try { own = localStorage.getItem(DEVICE_LANG_KEY) ?? localStorage.getItem(LANG_KEY); } catch {}
-  return I18n.known(own) ? own : systemLanguage();
-};
+try { localStorage.removeItem('dk-lang-device'); } catch {}   // ancienne « langue de l'appareil »: remplacée par le système
 function syncLanguage() {   // renvoie true si la langue affichée a changé (sans re-rendu)
   if (!window.I18n) return false;
   const pref = activeProfile()?.language;
-  try {
-    if (localStorage.getItem(DEVICE_LANG_KEY) === null) localStorage.setItem(DEVICE_LANG_KEY, localStorage.getItem(LANG_KEY) || '');
-  } catch {}
-  const code = I18n.known(pref) ? pref : deviceLanguage();   // auto: langue propre à l'appareil, sinon celle du système
+  const code = I18n.known(pref) ? pref : systemLanguage();
   const saved = isAutoLang(pref) ? 'auto' : code;
   try { if (localStorage.getItem(LANG_KEY) !== saved) localStorage.setItem(LANG_KEY, saved); } catch {}
   if (code === I18n.getLocale()) return false;
@@ -1824,7 +1821,7 @@ function levelsBlock() {
   <div style="padding:10px 20px 0;display:flex;flex-direction:column;gap:8px" class="lv" data-lv-key="${esc(key)}">
     <div class="card elev-sm" style="gap:6px">
       <p id="lv-status" style="margin:0;font-size:16px;overflow-wrap:anywhere">${esc(t(source, { name: c.name }))} ${esc(t('ui.levels.current', { level: lp.level, xp: c.xp || 0 }))}</p>
-      <p class="text-muted" style="font-size:13px;margin:0">${esc(t('ui.levels.help'))}</p>
+      <p class="text-muted" style="font-size:13px;margin:0">${esc(t('ui.levels.help'))} ${esc(t('ui.levels.bonus'))}</p>
     </div>
     <div class="card elev-sm" style="gap:8px">
       <div class="card-title" style="font-size:16px">${esc(t('ui.levels.genTitle'))}</div>
@@ -2911,6 +2908,8 @@ const ACTIONS = {
   'lv-save': async () => {
     const c = child(), key = lvKey(c), costs = lvDraft(c).rows.map(lvParse), list = Levels.validate(costs);
     lvMsg = null;
+    // rien de modifié (aucun brouillon, ou identique au tableau effectif): sans effet, le défaut ne devient pas un tableau propre
+    if (!lvDrafts[key] || JSON.stringify(costs) === JSON.stringify(levelCosts(c))) { delete lvDrafts[key]; lvErr = null; return; }
     if (list.length) {
       lvErr = { key, list, texts: list.map(e => (e.code === 'list' ? t('ui.levels.errList') : t('ui.levels.errValue', { row: lvRowText(e.index) }))) };
       return;

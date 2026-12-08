@@ -74,7 +74,7 @@ test('profil auto: option Automatique en tête et sélectionnée, suit le systè
   const sel = langSelect(page);
   await expect(sel.locator('option')).toHaveText(['Automatique (langue du système)', 'Français', 'English', 'Español', 'العربية', 'Deutsch', 'Italiano', 'Português']);
   await expect(sel).toHaveValue('auto');
-  expect(headers.at(-1)['x-lang-system']).toBe('fr');
+  expect(headers.some(h => h['x-lang-system'] === 'fr')).toBe(true);
   expect((await meOf(request, f)).detectedLanguage).toBe('fr');
 
   await systemTo(page, ['en-GB']);
@@ -161,6 +161,41 @@ test('arabe: police de repli avec glyphes arabes sur les titres et le texte', as
   const fonts = await page.evaluate(() => [getComputedStyle(document.body).fontFamily, getComputedStyle(document.querySelector('h1, h2, .brand, button') || document.body).fontFamily]);
   for (const ff of fonts) expect(ff).toContain('Noto Sans Arabic');
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--font-heading'))).toContain('Noto Sans Arabic');
+  expect(errors).toEqual([]);
+  await ctx.close();
+});
+
+test('revue I3/I1: profil auto = langue du système (ancienne clé dk-lang-device ignorée et supprimée); X-Lang-System envoyé une fois puis à chaque changement, cohérent avec l\'interface', async ({ browser, request }) => {
+  const f = await newFamily(request);
+  const ctx = await browser.newContext({ baseURL: BASE, locale: 'fr-FR', viewport: { width: 375, height: 812 } });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.addInitScript(() => {
+    if (!window.__langs) window.__langs = ['fr-FR'];
+    Object.defineProperty(Navigator.prototype, 'languages', { configurable: true, get: () => window.__langs });
+    if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', 1); localStorage.setItem('dk-lang-device', 'en'); }
+  });
+  await page.clock.install();
+  await instrument(page);
+  const sys = [];
+  page.on('request', r => { if (r.url().endsWith('/api')) sys.push([r.postDataJSON()?.action, r.headers()['x-lang-system']]); });
+  await page.goto('/');
+  await settle(page);
+  await login(page, f);
+  expect((await html(page)).lang).toBe('fr');                       // système fr, pas l'ancienne langue de l'appareil
+  expect(await page.evaluate(() => localStorage.getItem('dk-lang-device'))).toBeNull();
+  expect((await meOf(request, f)).detectedLanguage).toBe('fr');
+  sys.length = 0;
+  await syncCycle(page);
+  await syncCycle(page);
+  expect(sys.length).toBeGreaterThan(1);
+  expect(sys.filter(([, h]) => h)).toEqual([]);                      // synchros: plus de langue du système renvoyée
+  await systemTo(page, ['de-AT']);
+  expect((await html(page)).lang).toBe('de');
+  await syncCycle(page);
+  expect(sys.filter(([, h]) => h).map(([, h]) => h)).toEqual(['de']); // une seule fois, la langue affichée
+  expect((await meOf(request, f)).detectedLanguage).toBe('de');
   expect(errors).toEqual([]);
   await ctx.close();
 });

@@ -530,6 +530,7 @@ I18n.register('es', {
   "ui.levels.sourceDefault": "{name} sigue la tabla por defecto: 100 XP por nivel.",
   "ui.levels.current": "Ahora en el nivel {level} con {xp} XP.",
   "ui.levels.help": "El nivel se recalcula a partir de la XP total, que nunca se pierde. Una tabla más exigente puede bajar un nivel y volver a bloquear premios de la tienda.",
+  "ui.levels.bonus": "Cada nivel ganado da 50 🪙.",
   "ui.levels.genTitle": "Inicio + aumento",
   "ui.levels.genHelp": "Rellena la tabla de abajo: el primer nivel cuesta el valor de inicio y cada nivel siguiente cuesta el aumento más. No se guarda nada hasta pulsar «Guardar niveles».",
   "ui.levels.start": "Inicio (XP)",
