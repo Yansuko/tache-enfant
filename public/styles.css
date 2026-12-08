@@ -437,4 +437,5 @@ button.tag { font: inherit; }
 .lv-line { display: flex; align-items: center; gap: 6px; }
 .lv-line .input { flex: 1; }
 .lv-line .input[aria-invalid="true"] { border-color: var(--color-accent-700); }
+.lv-error, #lv-msg { scroll-margin-bottom: 90px; }   /* au-dessus de la barre de navigation collante */
 .lv-error { color: var(--color-accent-700); font-size: 14px; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 2px; }

@@ -549,6 +549,7 @@ I18n.register('de', {
   "ui.levels.errList": "Die Tabelle braucht 1 bis 99 Level.",
   "ui.levels.errValue": "{row}: eine ganze Zahl von 1 bis 100.000 XP.",
   "ui.levels.errGen": "Start: eine ganze Zahl von 1 bis 100.000; Steigerung: von 0 bis 100.000.",
+  "ui.levels.applied": "Tabelle ausgefüllt: {n} Level unten. Nichts wird gespeichert vor „Level speichern“.",
   "ui.levels.errGold": "Gold pro erreichtem Level: eine ganze Zahl von 0 bis 1.000.",
   "ui.levels.saveFailed": "Speichern fehlgeschlagen: {error}",
   "ui.family.connected": "Angemeldet als {name} · {email}",

@@ -560,3 +560,105 @@ test('synchro: case cochée d\'un formulaire en cours (jour d\'un rappel) gardé
   await syncCycle(page);
   await expect(day).toBeChecked();
 });
+
+// « Appliquer » sur mobile (rapport: « rien ne se passe »): tap sans focus sur le bouton (iOS), retour visible près du bouton,
+// au-dessus de la barre de navigation, même quand le bouton est tout en bas de l'écran ou le tableau long.
+const mobile = { viewport: { width: 375, height: 664 }, hasTouch: true, isMobile: true };
+const applyNoFocus = page => page.evaluate(() => document.querySelector('[data-action=lv-apply]').click());   // iOS: le bouton ne prend pas le focus
+const shownAboveNav = (page, sel) => page.evaluate(sel => {
+  const e = document.querySelector(sel), r = e?.getBoundingClientRect(), nav = document.getElementById('nav').getBoundingClientRect();
+  return !!r && r.height > 0 && r.top >= 0 && r.bottom <= nav.top;
+}, sel);
+const applyAtBottom = page => page.evaluate(() => {   // bouton juste au-dessus de la barre de navigation
+  const b = document.querySelector('[data-action=lv-apply]').getBoundingClientRect(), nav = document.getElementById('nav').getBoundingClientRect();
+  scrollBy(0, b.bottom - nav.top + 2);
+});
+const typeIn = async (page, sel, v) => { await page.locator(sel).tap(); await page.locator(sel).fill(''); if (v) await page.keyboard.type(v); };
+
+test('mobile: « Appliquer » sans focus sur le bouton: erreur et confirmation visibles près du bouton; deux fois; valeur lue sans événement input; par enfant', async ({ browser, request }) => {
+  const f = await newFamily(request);
+  expect((await api(request, 'setLevelCosts', { childId: emma(f.family).id, costs: Array(20).fill(100) }, f.token)).status).toBe(200);
+  const { ctx, page } = await newPage(browser, mobile);
+  await parentLogin(page, f);
+  await settings(page, 'Niveaux');
+  await page.locator('label.seg-opt', { hasText: 'Emma' }).tap();
+  await settle(page);
+  await expect(rows(page)).toHaveCount(20);
+
+  await typeIn(page, '#lv-start', '50');
+  await typeIn(page, '#lv-step', '');                                         // augmentation oubliée
+  await applyAtBottom(page);
+  await applyNoFocus(page);
+  await settle(page);
+  await expect(page.locator('#lv-error')).toContainText('Départ: un nombre entier de 1 à 100 000');
+  expect(await shownAboveNav(page, '#lv-error')).toBe(true);
+  await expect(page.locator('#lv-step')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.locator('#lv-start')).toHaveValue('50');                  // saisie conservée
+  await expect(cost(page, 0)).toHaveValue('100');                            // tableau inchangé
+
+  await typeIn(page, '#lv-step', '25');
+  await applyAtBottom(page);
+  await page.locator('[data-action=lv-apply]').tap();
+  await settle(page);
+  await expect(page.locator('#lv-error')).toHaveCount(0);
+  await expect(page.locator('#lv-msg')).toContainText('20 niveaux');
+  expect(await shownAboveNav(page, '#lv-msg')).toBe(true);
+  await expect(cost(page, 0)).toHaveValue('50');
+  await expect(cost(page, 2)).toHaveValue('100');
+  await expect(page.locator('#lv-step')).not.toHaveAttribute('aria-invalid', 'true');
+
+  // deuxième « Appliquer », valeur posée sans événement input (remplissage automatique, dictée): le champ affiché fait foi
+  await page.evaluate(() => { document.getElementById('lv-start').value = '10'; });
+  await applyNoFocus(page);
+  await settle(page);
+  await expect(cost(page, 0)).toHaveValue('10');
+  await expect(cost(page, 1)).toHaveValue('35');
+  await expect(rows(page)).toHaveCount(20);
+  await expect(page.locator('#lv-start')).toHaveValue('10');
+  await expect(page.locator('#lv-step')).toHaveValue('25');
+  expect(await levelsOf(request, f, 'Emma')).toEqual(Array(20).fill(100));   // rien d'enregistré
+
+  // autre enfant: ni message ni tableau d'Emma; retour: brouillon d'Emma gardé
+  await page.locator('label.seg-opt', { hasText: 'Lucas' }).tap();
+  await settle(page);
+  await expect(page.locator('#lv-msg')).toHaveCount(0);
+  await expect(rows(page)).toHaveCount(1);
+  await page.locator('label.seg-opt', { hasText: 'Emma' }).tap();
+  await settle(page);
+  await expect(cost(page, 0)).toHaveValue('10');
+  await ctx.close();
+});
+
+for (const [locale, lang] of [['en-GB', 'en'], ['ar-EG', 'ar']]) {
+  test(`mobile (${lang}): erreur et confirmation de « Appliquer » traduites et visibles`, async ({ browser, request }) => {
+    const f = await newFamily(request);
+    const { ctx, page } = await newPage(browser, { ...mobile, locale });
+    await instrument(page);
+    await page.goto('/');
+    await page.locator('#au-email').fill(f.email);
+    await page.locator('#au-pass').fill(f.password);
+    await page.locator('[data-action=login]').click();
+    await expect(page.locator('.topbar')).toContainText('Fam');
+    await settle(page);
+    await settings(page, lang === 'en' ? 'Levels' : 'المستويات');
+    await settle(page);
+    const tr = (k, p) => page.evaluate(([k, p]) => t(k, p), [k, p]);
+    await typeIn(page, '#lv-start', '0');
+    await typeIn(page, '#lv-step', '5');
+    await applyAtBottom(page);
+    await applyNoFocus(page);
+    await settle(page);
+    await expect(page.locator('#lv-error')).toHaveText(await tr('ui.levels.errGen'));
+    expect(await shownAboveNav(page, '#lv-error')).toBe(true);
+    await typeIn(page, '#lv-start', '40');
+    await applyAtBottom(page);
+    await applyNoFocus(page);
+    await settle(page);
+    const msg = await tr('ui.levels.applied', { n: 20 });
+    expect(msg).not.toContain('ui.levels');
+    await expect(page.locator('#lv-msg')).toHaveText(msg);
+    expect(await shownAboveNav(page, '#lv-msg')).toBe(true);
+    await expect(cost(page, 1)).toHaveValue('45');
+    await ctx.close();
+  });
+}

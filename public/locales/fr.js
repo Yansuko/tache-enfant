@@ -548,6 +548,7 @@ I18n.register('fr', {
   "ui.levels.errList": "Le tableau doit compter de 1 à 99 niveaux.",
   "ui.levels.errValue": "{row}: un nombre entier de 1 à 100 000 XP.",
   "ui.levels.errGen": "Départ: un nombre entier de 1 à 100 000; augmentation: de 0 à 100 000.",
+  "ui.levels.applied": "Tableau rempli: {n} niveaux ci-dessous. Rien n'est enregistré avant « Enregistrer les niveaux ».",
   "ui.levels.errGold": "Or gagné à chaque niveau: un nombre entier de 0 à 1 000.",
   "ui.levels.saveFailed": "Enregistrement impossible: {error}",
   "ui.family.connected": "Connecté : {name} · {email}",

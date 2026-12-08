@@ -554,6 +554,7 @@ I18n.register('it', {
   "ui.levels.errList": "La tabella deve avere da 1 a 99 livelli.",
   "ui.levels.errValue": "{row}: un numero intero da 1 a 100.000 XP.",
   "ui.levels.errGen": "Partenza: un numero intero da 1 a 100.000; aumento: da 0 a 100.000.",
+  "ui.levels.applied": "Tabella compilata: {n} livelli qui sotto. Nulla viene salvato prima di «Salva i livelli».",
   "ui.levels.errGold": "Oro guadagnato a ogni livello: un numero intero da 0 a 1.000.",
   "ui.levels.saveFailed": "Salvataggio impossibile: {error}",
   "ui.family.connected": "Connesso: {name} · {email}",

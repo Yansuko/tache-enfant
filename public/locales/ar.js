@@ -570,6 +570,7 @@ I18n.register('ar', {
   "ui.levels.errList": "يجب أن يضم الجدول من 1 إلى 99 مستوى.",
   "ui.levels.errValue": "{row}: عدد صحيح من 1 إلى 100000 XP.",
   "ui.levels.errGen": "البداية: عدد صحيح من 1 إلى 100000؛ الزيادة: من 0 إلى 100000.",
+  "ui.levels.applied": "تم ملء الجدول: {n} مستوى أدناه. لا يُحفظ شيء قبل «حفظ المستويات».",
   "ui.levels.errGold": "الذهب المكتسب عن كل مستوى: عدد صحيح من 0 إلى 1000.",
   "ui.levels.saveFailed": "تعذّر الحفظ: {error}",
   "ui.family.connected": "متصل: {name} · {email}",
