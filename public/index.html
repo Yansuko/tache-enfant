@@ -654,12 +654,20 @@ function logAction(actionType, target, details = {}, status = 'success') {
   if (state.actionLog.length > 10000) state.actionLog = state.actionLog.slice(-10000);
 }
 
+// famille active mémorisée sur l'appareil: retrouvée au rechargement / à la connexion (sinon la première)
+const ACTIVE_FAMILY_KEY = 'dk-active-family';
+function rememberedFamily() {
+  let id = null; try { id = localStorage.getItem(ACTIVE_FAMILY_KEY); } catch {}
+  return Math.max(0, families.findIndex(f => f.id === id));
+}
 function setActiveFamily(i) {
   drafts = {};   // saisies « À valider » propres à la famille quittée
   activeFamily = Math.max(0, Math.min(i, families.length - 1));
   state = families[activeFamily] || null;
   if (state) {
     normalizeFamilyData(state);
+    lastSyncedSig = stateSig();   // copie reçue du serveur: la synchro ne la renvoie pas (seul un changement local l'est)
+    try { localStorage.setItem(ACTIVE_FAMILY_KEY, state.id); } catch {}
     state.role ??= 'enfant'; state.tab ??= 'accueil'; state.activeChild ??= 0;
     // Generate missing child IDs (for children created before ID generation was implemented)
     let needsSave = false;
@@ -780,8 +788,9 @@ async function persistFamily() {
   console.log(`[PERSIST-START-${persistId}] ${persistTime} Starting persistFamily`);
   while (dirty) {
     dirty = false;
+    const fam = state;   // famille envoyée: la réponse lui revient même si l'utilisateur a changé de famille pendant l'envoi
     try {
-      const payload = { family: stripUi(state) };
+      const payload = { family: stripUi(fam) };
       normalizeFamilyData(payload.family);
       if (!scaleDirty) delete payload.family.gradeScale;   // remplacé en entier par le serveur: ne pas écraser la version d'un autre appareil
 
@@ -828,8 +837,8 @@ async function persistFamily() {
       for (let i = 0; i < (res.family.children || []).length; i++) {
         const remoteChild = res.family.children[i];
         let mergedChild = { ...remoteChild };
-        if (state.children && state.children[i]) {
-          const localChild = state.children[i];
+        if (fam.children && fam.children[i]) {
+          const localChild = fam.children[i];
           mergedChild.tasks = Rollover.mergeValidations(remoteChild.tasks, localChild.tasks);
           // quête cochée pendant l'envoi: sinon la coche est perdue alors que sa demande est gardée (l'enfant recoche → doublon)
           const sentChild = (sent.children || []).find(c => c.id === localChild.id);
@@ -848,17 +857,17 @@ async function persistFamily() {
         members: res.family.members,
         memberInfo: res.family.memberInfo,
         children: mergedChildren,  // Use merged children that preserve local approvals
-        requests: res.family.requests !== undefined ? res.family.requests : state.requests,
-        gradeRequests: res.family.gradeRequests !== undefined ? res.family.gradeRequests : state.gradeRequests,
-        sanctionsList: res.family.sanctionsList !== undefined ? res.family.sanctionsList : state.sanctionsList,
-        proposals: res.family.proposals !== undefined ? res.family.proposals : state.proposals,
-        rewards: res.family.rewards !== undefined ? res.family.rewards : state.rewards,
-        questList: res.family.questList !== undefined ? res.family.questList : state.questList,
-        taskRequests: res.family.taskRequests !== undefined ? res.family.taskRequests : state.taskRequests,
-        actionLog: res.family.actionLog !== undefined ? res.family.actionLog : state.actionLog,
-        reminders: res.family.reminders !== undefined ? res.family.reminders : state.reminders,
-        events: res.family.events !== undefined ? res.family.events : state.events,
-        gradeScale: res.family.gradeScale !== undefined ? res.family.gradeScale : state.gradeScale,
+        requests: res.family.requests !== undefined ? res.family.requests : fam.requests,
+        gradeRequests: res.family.gradeRequests !== undefined ? res.family.gradeRequests : fam.gradeRequests,
+        sanctionsList: res.family.sanctionsList !== undefined ? res.family.sanctionsList : fam.sanctionsList,
+        proposals: res.family.proposals !== undefined ? res.family.proposals : fam.proposals,
+        rewards: res.family.rewards !== undefined ? res.family.rewards : fam.rewards,
+        questList: res.family.questList !== undefined ? res.family.questList : fam.questList,
+        taskRequests: res.family.taskRequests !== undefined ? res.family.taskRequests : fam.taskRequests,
+        actionLog: res.family.actionLog !== undefined ? res.family.actionLog : fam.actionLog,
+        reminders: res.family.reminders !== undefined ? res.family.reminders : fam.reminders,
+        events: res.family.events !== undefined ? res.family.events : fam.events,
+        gradeScale: res.family.gradeScale !== undefined ? res.family.gradeScale : fam.gradeScale,
         updatedAt: res.family.updatedAt,
         day: res.family.day,
         dailyBonus: res.family.dailyBonus,
@@ -867,19 +876,19 @@ async function persistFamily() {
       // Modifications locales faites pendant l'envoi (ex. ajout puis suppression rapide): rejouées sur la réponse,
       // sinon elle les écrase et la boucle renvoie l'ancien état au serveur (l'élément supprimé revient).
       for (const k of ['requests', 'gradeRequests', 'sanctionsList', 'proposals', 'rewards', 'questList', 'taskRequests', 'actionLog', 'reminders', 'events'])
-        serverFields[k] = rebaseList(serverFields[k], sent[k], state[k]);
-      Object.assign(state, serverFields);
+        serverFields[k] = rebaseList(serverFields[k], sent[k], fam[k]);
+      Object.assign(fam, serverFields);
       const sentDel = payload.family.remindersDeleted || [];   // suppressions de rappels prises en compte par le serveur
-      if (sentDel.length) state.remindersDeleted = (state.remindersDeleted || []).filter(id => !sentDel.includes(id));
+      if (sentDel.length) fam.remindersDeleted = (fam.remindersDeleted || []).filter(id => !sentDel.includes(id));
       if (payload.family.gradeScale) scaleDirty = false;
       const evDel = payload.family.eventsDeleted || [];
-      if (evDel.length) state.eventsDeleted = (state.eventsDeleted || []).filter(id => !evDel.includes(id));
-      console.log(`[PERSIST-MERGE-${persistId}] After merge - requests:`, JSON.stringify(state.requests?.map(r => ({ child: r.child, name: r.name, status: r.status }))?.slice(0, 3) || []));
-      console.log(`[PERSIST-MERGE-${persistId}] After merge - sanctionsList:`, JSON.stringify(state.sanctionsList?.map(s => ({ name: s.name, gold: s.gold }))?.slice(0, 3) || []));
-      console.log(`[PERSIST-MERGE-ACTIONLOG-${persistId}] After merge - actionLog:`, state.actionLog?.length || 0, 'entries');
-      console.log(`[PERSIST-MERGE] After merge: requests=${state.requests?.length || 0}, sanctionsList=${state.sanctionsList?.length || 0}`);
+      if (evDel.length) fam.eventsDeleted = (fam.eventsDeleted || []).filter(id => !evDel.includes(id));
+      console.log(`[PERSIST-MERGE-${persistId}] After merge - requests:`, JSON.stringify(fam.requests?.map(r => ({ child: r.child, name: r.name, status: r.status }))?.slice(0, 3) || []));
+      console.log(`[PERSIST-MERGE-${persistId}] After merge - sanctionsList:`, JSON.stringify(fam.sanctionsList?.map(s => ({ name: s.name, gold: s.gold }))?.slice(0, 3) || []));
+      console.log(`[PERSIST-MERGE-ACTIONLOG-${persistId}] After merge - actionLog:`, fam.actionLog?.length || 0, 'entries');
+      console.log(`[PERSIST-MERGE] After merge: requests=${fam.requests?.length || 0}, sanctionsList=${fam.sanctionsList?.length || 0}`);
       console.log(`[SAVE] Success`);
-      lastSyncedSig = stateSig();
+      if (fam === state) lastSyncedSig = stateSig();   // famille quittée pendant l'envoi: la signature reste celle de la famille affichée
       toast(false);
     }
     catch (e) {
@@ -2539,7 +2548,7 @@ function replaceFamily(f) {
 function onAuthed(r, rememberMe = false) {
   token = r.token; localStorage.setItem(TOKEN_KEY, token);
   me = r.me; families = (r.families || []).map(f => { normalizeFamilyData(f); return f; }); parentUnlocked = true; authMsg = '';
-  if (families.length) { setActiveFamily(0); state.role = 'parent'; }
+  if (families.length) { setActiveFamily(rememberedFamily()); state.role = 'parent'; }
 
   // Save persistent session if "remember me" is checked
   if (rememberMe) {
@@ -3813,7 +3822,7 @@ async function boot() {
         unlocked.add(me.name);
       } else if (families.length) {
         // Restored session = the parent's: land on the (locked) parent space, not a child's PIN screen
-        setActiveFamily(0); state.role = 'parent';
+        setActiveFamily(rememberedFamily()); state.role = 'parent';
       }
       if (localStorage.getItem('statsChildIndex')) {
         statsChildIndex = +localStorage.getItem('statsChildIndex');
@@ -4014,8 +4023,10 @@ setInterval(async () => {
         if (!me.language || serverRes.me.language) me.language = serverRes.me.language;
         if (syncLanguage()) { if (editingForm()) langRenderPending = true; else render(); }
       }
-      if (serverRes.families && serverRes.families[0]) {
-        const serverFamily = serverRes.families[0];
+      // autres familles du compte: copies locales rafraîchies (une bascule n'affiche pas une copie périmée)
+      for (const f of serverRes.families || []) if (state && f.id !== state.id) { normalizeFamilyData(f); replaceFamily(f); }
+      const serverFamily = state && (serverRes.families || []).find(f => f.id === state.id);   // famille ACTIVE, pas la première
+      if (serverFamily) {
         // Merge: keep local role/profile but merge data intelligently
         // IMPORTANT: ALWAYS merge children intelligently, even if updatedAt is same
         // This ensures multi-device sync works: if Device A validated a task, Device B MUST see it
