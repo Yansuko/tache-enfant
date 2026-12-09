@@ -1822,7 +1822,11 @@ function levelsBlock() {
   const c = child();
   if (!c) return `<p class="text-muted" style="margin:10px 20px">${esc(t('ui.children.none'))}</p>`;
   const key = lvKey(c), d = lvDraft(c), totals = lvTotals(d.rows), lp = levelProgress(c);
-  const err = lvErr?.key === key ? lvErr : null, msg = lvMsg?.key === key ? lvMsg.text : '';
+  const err = lvErr?.key === key ? lvErr : null, msg = lvMsg?.key === key ? lvMsg : null;
+  // retour de « Appliquer » sous ce bouton, celui de « Enregistrer »/« Rétablir » au-dessus d'« Enregistrer »: visible là où l'on a touché
+  const errHtml = err ? `<div id="lv-error" role="alert" class="lv-error">${err.texts.map(x => `<p style="margin:0">${flipArrows(esc(x))}</p>`).join('')}</div>` : '';
+  const msgHtml = msg ? `<p id="lv-msg" role="status" style="margin:0;font-size:16px">${esc(msg.text)}</p>` : '';
+  const genBad = i => (err?.gen?.[i] ? ' aria-invalid="true" aria-describedby="lv-error"' : '');
   const bad = new Set((err?.list || []).filter(e => e.code === 'value').map(e => e.index)), goldBad = !!err?.gold;
   const gold = Levels.goldFor(c);
   const bonus = gold ? t('ui.levels.bonus', { gold, max: gold * Levels.MAX_REWARDED_LEVELS }) : t('ui.levels.bonusNone');
@@ -1842,10 +1846,11 @@ function levelsBlock() {
       <div class="card-title" style="font-size:16px">${esc(t('ui.levels.genTitle'))}</div>
       <p class="text-muted" style="font-size:13px;margin:0">${esc(t('ui.levels.genHelp'))}</p>
       <div class="lv-gen">
-        <div class="field" style="margin:0"><label for="lv-start">${esc(t('ui.levels.start'))}</label><input class="input" id="lv-start" type="number" inputmode="numeric" min="1" max="100000" step="1" value="${esc(d.start)}"></div>
-        <div class="field" style="margin:0"><label for="lv-step">${esc(t('ui.levels.step'))}</label><input class="input" id="lv-step" type="number" inputmode="numeric" min="0" max="100000" step="1" value="${esc(d.step)}"></div>
+        <div class="field" style="margin:0"><label for="lv-start">${esc(t('ui.levels.start'))}</label><input class="input" id="lv-start" type="number" inputmode="numeric" min="1" max="100000" step="1" value="${esc(d.start)}"${genBad(0)}></div>
+        <div class="field" style="margin:0"><label for="lv-step">${esc(t('ui.levels.step'))}</label><input class="input" id="lv-step" type="number" inputmode="numeric" min="0" max="100000" step="1" value="${esc(d.step)}"${genBad(1)}></div>
       </div>
       <button class="btn btn-secondary btn-block" data-action="lv-apply">${esc(t('ui.levels.apply'))}</button>
+      ${err?.gen ? errHtml : ''}${msg?.gen ? msgHtml : ''}
     </div>
     <div class="card elev-sm" style="gap:8px">
       <div class="card-title" style="font-size:16px">${esc(t('ui.levels.tableTitle'))}</div>
@@ -1859,8 +1864,7 @@ function levelsBlock() {
         </div>
       </div>`).join('')}
       <button class="btn btn-ghost btn-block" data-action="lv-add"${d.rows.length >= 99 ? ' disabled' : ''}>${esc(t('ui.levels.add'))}</button>
-      ${err ? `<div id="lv-error" role="alert" class="lv-error">${err.texts.map(x => `<p style="margin:0">${flipArrows(esc(x))}</p>`).join('')}</div>` : ''}
-      ${msg ? `<p id="lv-msg" role="status" style="margin:0;font-size:16px">${esc(msg)}</p>` : ''}
+      ${err?.gen ? '' : errHtml}${msg?.gen ? '' : msgHtml}
       <button class="btn btn-primary btn-block" data-action="lv-save">${esc(t('ui.levels.save'))}</button>
       <button class="btn btn-secondary btn-block" data-action="lv-reset">${esc(t('ui.levels.reset'))}</button>
     </div>
@@ -2933,15 +2937,19 @@ const ACTIONS = {
   },
   'del-reward': el => { state.rewards.splice(+el.dataset.i, 1); },
   'lv-apply': () => {
-    const c = child(), d = lvDraft(c, true), start = lvParse(d.start), step = lvParse(d.step);
+    const c = child(), d = lvDraft(c, true);
+    // valeurs affichées: une saisie sans événement input (remplissage automatique, dictée) compte aussi
+    d.start = document.getElementById('lv-start')?.value ?? d.start; d.step = document.getElementById('lv-step')?.value ?? d.step;
+    const start = lvParse(d.start), step = lvParse(d.step), ok = v => Number.isInteger(v) && v <= 100000;
     lvMsg = null;
-    const ok = Number.isInteger(start) && start >= 1 && start <= 100000 && Number.isInteger(step) && step >= 0 && step <= 100000;
-    if (!ok) { lvErr = { key: lvKey(c), list: [], texts: [t('ui.levels.errGen')] }; return; }
+    const gen = [!(ok(start) && start >= 1), !(ok(step) && step >= 0)];
+    if (gen.some(Boolean)) { lvErr = { key: lvKey(c), gen, list: [], texts: [t('ui.levels.errGen')] }; return; }
     lvErr = null;
     d.rows = Levels.generate({ start, step, count: d.rows.length > 1 ? d.rows.length : 20 }).map(String);
+    lvMsg = { key: lvKey(c), gen: true, text: t('ui.levels.applied', { n: d.rows.length }) };
   },
-  'lv-add': () => { const d = lvDraft(child(), true); if (d.rows.length < 99) d.rows.push(d.rows.at(-1) || '100'); },
-  'lv-del': el => { const d = lvDraft(child(), true); if (d.rows.length > 1) d.rows.splice(+el.dataset.i, 1); },
+  'lv-add': () => { lvMsg = null; const d = lvDraft(child(), true); if (d.rows.length < 99) d.rows.push(d.rows.at(-1) || '100'); },
+  'lv-del': el => { lvMsg = null; const d = lvDraft(child(), true); if (d.rows.length > 1) d.rows.splice(+el.dataset.i, 1); },
   'lv-save': async () => {
     const c = child(), key = lvKey(c), d = lvDraft(c), costs = d.rows.map(lvParse), gold = lvParse(d.gold);
     lvMsg = null;
@@ -3407,6 +3415,7 @@ document.body.addEventListener('click', async e => {
     render();
     // Réglages: focus sur « retour » à l'ouverture d'une rubrique, sur la ligne d'origine au retour
     if (act === 'settings-open') document.querySelector('[data-action="settings-back"]')?.focus();
+    if (act === 'lv-apply') document.querySelector('#lv-error, #lv-msg')?.scrollIntoView({ block: 'nearest' });   // au-dessus de la barre du bas
     if (act === 'settings-back') document.querySelector(`[data-action="settings-open"][data-section="${CSS.escape(settingsFrom)}"]`)?.focus();
     return;
   }
